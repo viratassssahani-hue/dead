@@ -1,3 +1,4 @@
+import { shopStore } from './shop';
 import { achievementStore } from './achievements';
 import { soundEngine } from './audio';
 import {
@@ -800,6 +801,31 @@ export class DeadReignEngine {
   public triggerDash(): void {
     if (this.phase !== 'PLAYING') return;
     this.input.dashJustPressed = true;
+  }
+
+  public triggerCombo(): void {
+    const now = performance.now();
+    if (now - this.lastComboTime < 4000) return;
+    this.lastComboTime = now;
+    soundEngine.playWeapon('spine_railgun');
+    soundEngine.playLevelUp();
+    this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 15);
+    this.cam.shake = Math.max(this.cam.shake, 10);
+    this.spawnRing(this.player.x, this.player.y, 210, '#f59e0b');
+    this.spawnBurst(this.player.x, this.player.y, 24, '#fbbf24', 280, 0.45);
+    for (const e of this.enemies) {
+      const dx = e.x - this.player.x;
+      const dy = e.y - this.player.y;
+      if (Math.hypot(dx, dy) < 220) {
+        const ang = Math.atan2(dy, dx);
+        e.vx += Math.cos(ang) * 420;
+        e.vy += Math.sin(ang) * 420;
+        e.slowTimer = 2.0;
+        e.hitFlash = 1;
+        e.hp = Math.max(1, e.hp - Math.round(45 + this.wave * 8));
+      }
+    }
+    this.emitHUD();
   }
 
   public triggerReload(): void {
@@ -3468,7 +3494,7 @@ export class DeadReignEngine {
         angle: p.angle,
         radius: p.radius,
         walkPhase: p.walkPhase,
-        squash: p.squash,
+        squash: p.squash * (1 + Math.sin(performance.now() * 0.009) * 0.045),
         hitFlash: p.hitFlash,
         isPlayer: true,
         frenzy: p.frenzyTimer > 0 || this.comboMultiplier >= 2,
@@ -3484,16 +3510,16 @@ export class DeadReignEngine {
         angle: p.angle,
         radius: p.radius,
         walkPhase: p.walkPhase,
-        squash: p.squash,
+        squash: p.squash * (1 + Math.sin(performance.now() * 0.009) * 0.045),
         hitFlash: p.hitFlash,
-        jacketColor: cls.color === '#38bdf8' ? '#0284c7' : cls.color === '#fb923c' ? '#c2410c' : cls.color === '#f43f5e' ? '#be123c' : '#b45309',
-        visorColor: '#e0f2fe',
+        jacketColor: shopStore.getActiveCharSkin().id !== 'default' ? shopStore.getActiveCharSkin().color : (cls.color === '#38bdf8' ? '#0284c7' : cls.color === '#fb923c' ? '#c2410c' : cls.color === '#f43f5e' ? '#be123c' : '#b45309'),
+        visorColor: shopStore.getActiveCharSkin().id !== 'default' ? shopStore.getActiveCharSkin().glow : '#e0f2fe',
         weaponKind: this.activeWeapon,
         isLocalPlayer: true,
       });
     }
 
-    // Visual combo streak aura around player when multiplier >= 1.5x
+    const cSkin = shopStore.getActiveCharSkin(); const wSkin = shopStore.getActiveWeaponSkin(); if (cSkin.id !== 'default') { ctx.save(); ctx.strokeStyle = cSkin.glow; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } if (wSkin.id !== 'default') { ctx.save(); const wx = p.x + Math.cos(p.angle) * (p.radius + 14); const wy = p.y + Math.sin(p.angle) * (p.radius + 14); ctx.fillStyle = wSkin.color; ctx.shadowColor = wSkin.glow; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(wx, wy, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } // Visual combo streak aura
     if (this.comboMultiplier >= 1.5) {
       ctx.save();
       ctx.strokeStyle = this.comboMultiplier >= 2.5 ? 'rgba(251, 191, 36, 0.55)' : 'rgba(52, 211, 153, 0.45)';

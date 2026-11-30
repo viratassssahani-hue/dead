@@ -6,6 +6,7 @@ interface MobileControlsProps {
   onAimStick: (x: number, y: number, active: boolean) => void;
   onDash: () => void;
   onReload: () => void;
+  onCombo: () => void;
 }
 
 interface FloatingStickState {
@@ -25,6 +26,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onAimStick,
   onDash,
   onReload,
+  onCombo,
 }) => {
   const leftZoneRef = useRef<HTMLDivElement>(null);
   const rightZoneRef = useRef<HTMLDivElement>(null);
@@ -221,6 +223,16 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               />
             )}
             <span className="relative z-10">DASH</span>
+          </button>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onCombo();
+            }}
+            className="pointer-events-auto min-w-[52px] min-h-[52px] rounded-full bg-amber-500/90 border-2 border-amber-200 text-[10px] font-extrabold text-slate-950 shadow-lg active:scale-95 transition-transform cursor-pointer"
+          >
+            COMBO
           </button>
         </div>
 

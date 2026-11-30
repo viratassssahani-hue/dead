@@ -11,6 +11,8 @@ import { MultiplayerLobbyModal } from './components/MultiplayerLobbyModal';
 import { MutationTreeModal } from './components/MutationTreeModal';
 import { GameOverModal, PauseModal } from './components/PauseAndGameOverModal';
 import { TitleScreen } from './components/TitleScreen';
+import { ShopModal } from './components/ShopModal';
+import { shopStore } from './game/shop';
 import { achievementStore } from './game/achievements';
 import { soundEngine } from './game/audio';
 import { createInitialMutations, WEAPONS, ZOMBIE_WEAPON_ORDER } from './game/data';
@@ -94,6 +96,16 @@ export default function App() {
   const [noBots, setNoBots] = useState<boolean>(false);
   const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
+  const [showShopModal, setShowShopModal] = useState(false);
+  const [coins, setCoins] = useState(() => shopStore.getState().coins);
+  const prevKillsRef = useRef(0);
+  useEffect(() => shopStore.subscribe(() => setCoins(shopStore.getState().coins)), []);
+  useEffect(() => {
+    if (hud.kills > prevKillsRef.current) {
+      shopStore.addCoins((hud.kills - prevKillsRef.current) * 10);
+    }
+    prevKillsRef.current = hud.kills;
+  }, [hud.kills]);
 
   const hudRef = useRef<HUDStateSnapshot>(INITIAL_HUD);
   hudRef.current = hud;
@@ -442,10 +454,13 @@ export default function App() {
           onAimStick={(x, y, active) => engineRef.current?.setAimStick(x, y, active)}
           onDash={() => engineRef.current?.triggerDash()}
           onReload={() => engineRef.current?.triggerReload()}
+          onCombo={() => engineRef.current?.triggerCombo()}
         />
       )}
 
-      {hud.phase === 'MUTATION_TREE' && (
+      <button type="button" onClick={() => setShowShopModal(true)} className="fixed top-2 right-12 z-40 rounded-lg border border-amber-400/60 bg-[#0b100d]/90 px-2.5 py-1.5 text-xs font-bold text-amber-300 shadow-lg cursor-pointer">🪙 {coins} Shop</button>
+      {showShopModal {hud.phase === 'MUTATION_TREE' && ({hud.phase === 'MUTATION_TREE' && ( <ShopModal onClose={() => setShowShopModal(false)} />}
+      {hud.phase === 'MUTATION_TREE' {hud.phase === 'MUTATION_TREE' && ({hud.phase === 'MUTATION_TREE' && ( (
         <MutationTreeModal
           hud={hud}
           onUpgrade={handleUpgradeMutation}
