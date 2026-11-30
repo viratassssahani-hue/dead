@@ -5,6 +5,13 @@ interface ShopModalProps {
   onClose: () => void;
 }
 
+const getRarity = (price: number) => {
+  if (price === 0) return { label: 'STARTER', cls: 'text-slate-400 border-slate-700 bg-slate-900' };
+  if (price <= 200) return { label: 'RARE', cls: 'text-sky-300 border-sky-500/40 bg-sky-950/60' };
+  if (price <= 450) return { label: 'EPIC', cls: 'text-purple-300 border-purple-500/40 bg-purple-950/60' };
+  return { label: 'LEGENDARY', cls: 'text-amber-300 border-amber-500/50 bg-amber-950/60' };
+};
+
 export const ShopModal: React.FC<ShopModalProps> = ({ onClose }) => {
   const [tab, setTab] = useState<'char' | 'weapon'>('char');
   const [state, setState] = useState(shopStore.getState());
@@ -16,76 +23,107 @@ export const ShopModal: React.FC<ShopModalProps> = ({ onClose }) => {
   const equipped = tab === 'char' ? state.equippedCharSkin : state.equippedWeaponSkin;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
-      <div className="w-full max-w-md rounded-xl border border-slate-700 bg-[#0b100d] p-4 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-700/80 bg-gradient-to-b from-[#101814] to-[#080c0a] p-4 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div>
-            <h2 className="text-base font-bold text-white">Armory &amp; Skins Shop</h2>
-            <p className="text-xs font-mono-num text-amber-300 font-bold">
-              🪙 {state.coins} Coins
-            </p>
+            <h2 className="text-lg font-black tracking-wide text-white">ARMORY &amp; SKINS</h2>
+            <div className="mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-950/50 px-2.5 py-0.5 text-xs font-bold text-amber-300">
+              <span>🪙</span>
+              <span>{state.coins} Coins</span>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer"
+            className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            Close
+            ✕ Close
           </button>
         </div>
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => setTab('char')}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-bold cursor-pointer ${
+            className={`rounded-xl py-2 text-xs font-extrabold tracking-wide transition cursor-pointer ${
               tab === 'char'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-900 text-slate-400 border border-slate-800'
+                ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/20'
+                : 'bg-slate-900/90 text-slate-400 border border-slate-800'
             }`}
           >
-            Character Skins
+            👤 CHARACTER SKINS
           </button>
           <button
             type="button"
             onClick={() => setTab('weapon')}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-bold cursor-pointer ${
+            className={`rounded-xl py-2 text-xs font-extrabold tracking-wide transition cursor-pointer ${
               tab === 'weapon'
-                ? 'bg-sky-600 text-white'
-                : 'bg-slate-900 text-slate-400 border border-slate-800'
+                ? 'bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/20'
+                : 'bg-slate-900/90 text-slate-400 border border-slate-800'
             }`}
           >
-            Weapon Skins
+            🔫 WEAPON SKINS
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-2 max-h-64 overflow-y-auto pr-1">
+        <div className="mt-3 grid grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
           {items.map((item) => {
             const isOwned = owned.includes(item.id);
             const isEquipped = equipped === item.id;
             const canAfford = state.coins >= item.price;
+            const rarity = getRarity(item.price);
 
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2"
+                className={`flex flex-col justify-between rounded-xl border p-3 transition ${
+                  isEquipped
+                    ? 'border-emerald-400/70 bg-emerald-950/25'
+                    : 'border-slate-800 bg-slate-900/60'
+                }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="h-6 w-6 rounded-full border-2"
-                    style={{
-                      backgroundColor: item.color,
-                      borderColor: item.glow,
-                      boxShadow: `0 0 10px ${item.glow}`,
-                    }}
-                  />
-                  <div>
-                    <div className="text-xs font-bold text-white">{item.name}</div>
-                    <div className="text-[10px] font-mono-num text-slate-400">
-                      {isOwned ? 'Unlocked' : `🪙 ${item.price}`}
-                    </div>
-                  </div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className={`rounded-md border px-1.5 py-0.5 text-[9px] font-extrabold ${rarity.cls}`}>
+                    {rarity.label}
+                  </span>
+                  <span className="text-[11px] font-bold text-amber-300">
+                    {isOwned ? 'OWNED' : `🪙 ${item.price}`}
+                  </span>
                 </div>
+
+                {/* Live Visual Preview */}
+                <div className="my-3 flex items-center justify-center">
+                  {tab === 'char' ? (
+                    <div
+                      className="relative flex h-12 w-12 items-center justify-center rounded-full border-2"
+                      style={{
+                        backgroundColor: item.color,
+                        borderColor: item.glow,
+                        boxShadow: `0 0 14px ${item.glow}66`,
+                      }}
+                    >
+                      <div className="flex gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-white shadow" />
+                        <span className="h-2 w-2 rounded-full bg-white shadow" />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center">
+                      <div
+                        className="h-3.5 w-12 rounded-sm border"
+                        style={{
+                          backgroundColor: item.color,
+                          borderColor: item.glow,
+                          boxShadow: `0 0 12px ${item.glow}88`,
+                        }}
+                      />
+                      <div className="h-2 w-3 rounded-r-sm bg-slate-300" />
+                    </div>
+                  )}
+                </div>
+
+                <div className="text-center text-xs font-extrabold text-white mb-2">{item.name}</div>
 
                 <button
                   type="button"
@@ -95,17 +133,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({ onClose }) => {
                       ? shopStore.selectCharSkin(item.id)
                       : shopStore.selectWeaponSkin(item.id)
                   }
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                  className={`w-full rounded-lg py-1.5 text-xs font-extrabold cursor-pointer ${
                     isEquipped
                       ? 'bg-emerald-950 border border-emerald-400 text-emerald-300'
                       : isOwned
                         ? 'bg-slate-800 text-white hover:bg-slate-700'
                         : canAfford
-                          ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                          ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
                           : 'bg-slate-900 text-slate-600 cursor-not-allowed'
                   }`}
                 >
-                  {isEquipped ? 'Equipped' : isOwned ? 'Equip' : 'Buy'}
+                  {isEquipped ? '✓ Equipped' : isOwned ? 'Equip' : 'Unlock'}
                 </button>
               </div>
             );

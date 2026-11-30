@@ -3519,7 +3519,28 @@ export class DeadReignEngine {
       });
     }
 
-    const cSkin = shopStore.getActiveCharSkin(); const wSkin = shopStore.getActiveWeaponSkin(); if (cSkin.id !== 'default') { ctx.save(); ctx.strokeStyle = cSkin.glow; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } if (wSkin.id !== 'default') { ctx.save(); const wx = p.x + Math.cos(p.angle) * (p.radius + 14); const wy = p.y + Math.sin(p.angle) * (p.radius + 14); ctx.fillStyle = wSkin.color; ctx.shadowColor = wSkin.glow; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(wx, wy, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } // Visual combo streak aura
+    const cSkin = shopStore.getActiveCharSkin(); const wSkin = shopStore.getActiveWeaponSkin(); if (cSkin.id !== 'default') { ctx.save(); ctx.strokeStyle = cSkin.glow; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } if (wSkin.id !== 'default') {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = wSkin.color;
+      ctx.strokeStyle = wSkin.glow;
+      ctx.lineWidth = 1.5;
+      if (this.activeWeapon === 'bone_cleaver') {
+        ctx.beginPath();
+        ctx.moveTo(p.radius - 2, 4);
+        ctx.lineTo(p.radius + 22, 1);
+        ctx.lineTo(p.radius + 26, 9);
+        ctx.lineTo(p.radius - 2, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(p.radius - 2, 3, 20, 6);
+        ctx.strokeRect(p.radius - 2, 3, 20, 6);
+      }
+      ctx.restore();
+    } // Visual combo streak aura
     if (this.comboMultiplier >= 1.5) {
       ctx.save();
       ctx.strokeStyle = this.comboMultiplier >= 2.5 ? 'rgba(251, 191, 36, 0.55)' : 'rgba(52, 211, 153, 0.45)';
@@ -3570,6 +3591,23 @@ export class DeadReignEngine {
 
     ctx.rotate(angle);
     ctx.scale(squash, 2 - squash);
+    if (!isPlayer && !weapon) {
+      ctx.save();
+      const swing = Math.sin(walkPhase * 1.4) * 0.35;
+      ctx.translate(radius * 0.55, radius * 0.55);
+      ctx.rotate(swing - 0.3);
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(0, -2, 10, 4);
+      ctx.fillStyle = allyKind === 'brute' ? '#ef4444' : '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(8, -4);
+      ctx.lineTo(22, -6);
+      ctx.lineTo(25, 2);
+      ctx.lineTo(8, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Tactical boots
     ctx.fillStyle = '#0f172a';
@@ -3660,7 +3698,7 @@ export class DeadReignEngine {
     ctx.translate(x, y);
 
     if (isPlayer) {
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
+      ctx.strokeStyle = shopStore.getActiveCharSkin().id !== 'default' ? shopStore.getActiveCharSkin().glow : 'rgba(16, 185, 129, 0.55)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, radius + 7, 0, Math.PI * 2);
@@ -3678,8 +3716,10 @@ export class DeadReignEngine {
     const skinColor =
       hitFlash > 0
         ? '#ffffff'
-        : isPlayer
-          ? frenzy
+        : isPlayer && shopStore.getActiveCharSkin().id !== 'default'
+          ? shopStore.getActiveCharSkin().color
+          : isPlayer
+            ? frenzy
             ? '#84cc16'
             : '#65a30d'
           : allyKind === 'brute'
