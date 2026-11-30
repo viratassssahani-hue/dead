@@ -1,3 +1,4 @@
+import { playGunSfx } from './gunSfx';
 import { shopStore } from './shop';
 import { achievementStore } from './achievements';
 import { soundEngine } from './audio';
@@ -807,6 +808,7 @@ export class DeadReignEngine {
     const now = performance.now();
     if (now - this.lastComboTime < 4000) return;
     this.lastComboTime = now;
+    playGunSfx(spec.id);
     soundEngine.playWeapon('spine_railgun');
     soundEngine.playLevelUp();
     this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 15);
@@ -3591,23 +3593,6 @@ export class DeadReignEngine {
 
     ctx.rotate(angle);
     ctx.scale(squash, 2 - squash);
-    if (!isPlayer && !weapon) {
-      ctx.save();
-      const swing = Math.sin(walkPhase * 1.4) * 0.35;
-      ctx.translate(radius * 0.55, radius * 0.55);
-      ctx.rotate(swing - 0.3);
-      ctx.fillStyle = '#78716c';
-      ctx.fillRect(0, -2, 10, 4);
-      ctx.fillStyle = allyKind === 'brute' ? '#ef4444' : '#cbd5e1';
-      ctx.beginPath();
-      ctx.moveTo(8, -4);
-      ctx.lineTo(22, -6);
-      ctx.lineTo(25, 2);
-      ctx.lineTo(8, 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
 
     // Tactical boots
     ctx.fillStyle = '#0f172a';
@@ -3712,6 +3697,23 @@ export class DeadReignEngine {
 
     ctx.rotate(angle + sway);
     ctx.scale(squash, 2 - squash);
+    if (!isPlayer && !weapon) {
+      ctx.save();
+      const swing = Math.sin(walkPhase * 1.4) * 0.35;
+      ctx.translate(radius * 0.55, radius * 0.55);
+      ctx.rotate(swing - 0.3);
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(0, -2, 10, 4);
+      ctx.fillStyle = allyKind === 'brute' ? '#ef4444' : '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(8, -4);
+      ctx.lineTo(22, -6);
+      ctx.lineTo(25, 2);
+      ctx.lineTo(8, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     const skinColor =
       hitFlash > 0
