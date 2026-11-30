@@ -805,7 +805,7 @@ export class DeadReignEngine {
   public triggerReload(): void {
     const w = this.weapons[this.activeWeapon];
     const spec = WEAPONS[this.activeWeapon];
-    const now = performance.now(); if (now - this.lastComboTime >= 4000) { this.lastComboTime = now; this.cam.shake = Math.max(this.cam.shake, 10); this.spawnRing(this.player.x, this.player.y, 210, '#f59e0b'); this.spawnBurst(this.player.x, this.player.y, 24, '#fbbf24', 280, 0.45); for (const e of this.enemies) { const dx = e.x - this.player.x; const dy = e.y - this.player.y; const d = Math.hypot(dx, dy); if (d < 220) { const ang = Math.atan2(dy, dx); e.vx += Math.cos(ang) * 420; e.vy += Math.sin(ang) * 420; e.slowTimer = 2.0; e.hitFlash = 1; e.hp = Math.max(1, e.hp - Math.round(45 + this.wave * 8)); } } if (w && spec.ammoMax > 0) { w.ammo = spec.ammoMax; w.reloading = false; w.reloadTimer = 0; } this.emitHUD(); return; } if (!w || spec.ammoMax === 0 || w.reloading || w.ammo >= spec.ammoMax) return;
+    const now = performance.now(); if (now - this.lastComboTime >= 4000) { this.lastComboTime = now; soundEngine.playWeapon('spine_railgun'); soundEngine.playLevelUp(); this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 15); this.cam.shake = Math.max(this.cam.shake, 10); this.spawnRing(this.player.x, this.player.y, 210, '#f59e0b'); this.spawnBurst(this.player.x, this.player.y, 24, '#fbbf24', 280, 0.45); for (const e of this.enemies) { const dx = e.x - this.player.x; const dy = e.y - this.player.y; const d = Math.hypot(dx, dy); if (d < 220) { const ang = Math.atan2(dy, dx); e.vx += Math.cos(ang) * 420; e.vy += Math.sin(ang) * 420; e.slowTimer = 2.0; e.hitFlash = 1; e.hp = Math.max(1, e.hp - Math.round(45 + this.wave * 8)); } } if (w && spec.ammoMax > 0) { w.ammo = spec.ammoMax; w.reloading = false; w.reloadTimer = 0; } this.emitHUD(); return; } if (!w || spec.ammoMax === 0 || w.reloading || w.ammo >= spec.ammoMax) return;
     w.reloading = true;
     w.reloadTimer = spec.reloadTime / this.stats.reloadMult;
     this.emitHUD();
@@ -1884,7 +1884,7 @@ export class DeadReignEngine {
           moveDirX = -dx / Math.max(1, dist);
           moveDirY = -dy / Math.max(1, dist);
         } else {
-          const strafeSign = e.id % 2 === 0 ? 1 : -1;
+          const strafeSign = Math.sin(performance.now() * 0.0018 + e.id) >= 0 ? 1 : -1; if (e.hp < e.maxHp * 0.35) { moveDirX -= (dx / Math.max(1, dist)) * 0.55; moveDirY -= (dy / Math.max(1, dist)) * 0.55; } if (e.hitFlash > 0.25) { moveDirX += (-dy / Math.max(1, dist)) * strafeSign * 0.9; moveDirY += (dx / Math.max(1, dist)) * strafeSign * 0.9; }
           moveDirX = (-dy / Math.max(1, dist)) * strafeSign * 0.7;
           moveDirY = (dx / Math.max(1, dist)) * strafeSign * 0.7;
         }
