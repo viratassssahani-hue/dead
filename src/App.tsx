@@ -467,7 +467,8 @@ export default function App() {
           onUpgrade={handleUpgradeMutation}
           onClose={() => engineRef.current?.setPhase('PLAYING')}
         />
-      )}}
+      )
+      }
       }
       {hud.phase === 'MUTATION_TREE' && (
         <MutationTreeModal
@@ -475,7 +476,8 @@ export default function App() {
           onUpgrade={handleUpgradeMutation}
           onClose={() => engineRef.current?.setPhase('PLAYING')}
         />
-      )}}
+      )
+      }
       {hud.phase === 'MUTATION_TREE' && (
         <MutationTreeModal
           hud={hud}
