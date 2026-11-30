@@ -423,7 +423,7 @@ export class DeadReignEngine {
       this.remotePlayers.clear();
     }
 
-    this.wave = 1;
+    this.wave = 1; this.bossSpawnedWave = 0; this.bossComboStep = 0;
     this.kills = 0;
     this.score = 0;
     this.level = 1;
@@ -805,7 +805,7 @@ export class DeadReignEngine {
   public triggerReload(): void {
     const w = this.weapons[this.activeWeapon];
     const spec = WEAPONS[this.activeWeapon];
-    if (!w || spec.ammoMax === 0 || w.reloading || w.ammo >= spec.ammoMax) return;
+    const now = performance.now(); if (now - this.lastComboTime >= 4000) { this.lastComboTime = now; this.cam.shake = Math.max(this.cam.shake, 10); this.spawnRing(this.player.x, this.player.y, 210, '#f59e0b'); this.spawnBurst(this.player.x, this.player.y, 24, '#fbbf24', 280, 0.45); for (const e of this.enemies) { const dx = e.x - this.player.x; const dy = e.y - this.player.y; const d = Math.hypot(dx, dy); if (d < 220) { const ang = Math.atan2(dy, dx); e.vx += Math.cos(ang) * 420; e.vy += Math.sin(ang) * 420; e.slowTimer = 2.0; e.hitFlash = 1; e.hp = Math.max(1, e.hp - Math.round(45 + this.wave * 8)); } } if (w && spec.ammoMax > 0) { w.ammo = spec.ammoMax; w.reloading = false; w.reloadTimer = 0; } this.emitHUD(); return; } if (!w || spec.ammoMax === 0 || w.reloading || w.ammo >= spec.ammoMax) return;
     w.reloading = true;
     w.reloadTimer = spec.reloadTime / this.stats.reloadMult;
     this.emitHUD();
@@ -2604,7 +2604,7 @@ export class DeadReignEngine {
       this.level += 1;
       if (this.faction === 'zombie') {
         this.mutationPoints += 1;
-        this.pendingLevelUpOpenTimer = 0.42;
+        this.pendingLevelUpOpenTimer = 0;
       }
       this.xpToNext = Math.round(this.xpToNext * 1.26 + 20);
       this.stats = this.computeStats(true);

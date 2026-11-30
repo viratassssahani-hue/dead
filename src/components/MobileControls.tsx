@@ -157,12 +157,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         onPointerUp={handleLeftPointerUp}
         onPointerCancel={handleLeftPointerUp}
         style={{ touchAction: 'none' }}
-        className="pointer-events-auto relative w-40 h-40 sm:w-44 sm:h-44 flex items-center justify-center"
+        className="pointer-events-auto relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center"
         aria-label="Move Joystick"
       >
         {/* Resting guide ring */}
         <div
-          className={`w-28 h-28 rounded-full border-2 border-slate-500/40 bg-slate-950/35 flex items-center justify-center transition-opacity ${
+          className={`w-24 h-24 rounded-full border-2 border-slate-500/40 bg-slate-950/35 flex items-center justify-center transition-opacity ${
             leftStick.active ? 'opacity-20' : 'opacity-100'
           }`}
         >
@@ -172,7 +172,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         {/* Floating active stick at exact touch origin */}
         {leftStick.active && (
           <div
-            className="absolute w-28 h-28 -ml-14 -mt-14 rounded-full border-2 border-emerald-400/70 bg-slate-950/50 flex items-center justify-center pointer-events-none"
+            className="absolute w-24 h-24 -ml-12 -mt-12 rounded-full border-2 border-emerald-400/70 bg-slate-950/50 flex items-center justify-center pointer-events-none"
             style={{ left: leftStick.originX, top: leftStick.originY }}
           >
             <div
@@ -197,7 +197,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               e.preventDefault();
               onReload();
             }}
-            className="pointer-events-auto min-w-[48px] min-h-[48px] px-3 rounded-full bg-slate-900/85 border border-slate-600/70 text-[11px] font-bold text-slate-200 active:scale-95 transition-transform cursor-pointer"
+            className="pointer-events-auto min-w-[48px] min-h-[48px] px-3 rounded-full bg-amber-500/90 border-2 border-amber-200 text-[10px] font-extrabold text-slate-950 shadow-lg active:scale-95 transition-transform cursor-pointer"
           >
             RLD
           </button>
@@ -231,11 +231,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerUp={handleRightPointerUp}
           onPointerCancel={handleRightPointerUp}
           style={{ touchAction: 'none' }}
-          className="pointer-events-auto relative w-40 h-40 sm:w-44 sm:h-44 flex items-center justify-center"
+          className="pointer-events-auto relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center"
           aria-label="Aim and Fire Joystick"
         >
           <div
-            className={`w-28 h-28 rounded-full border-2 border-rose-400/45 bg-slate-950/35 flex items-center justify-center transition-opacity ${
+            className={`w-24 h-24 rounded-full border-2 border-rose-400/45 bg-slate-950/35 flex items-center justify-center transition-opacity ${
               rightStick.active ? 'opacity-20' : 'opacity-100'
             }`}
           >
@@ -244,7 +244,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
           {rightStick.active && (
             <div
-              className="absolute w-28 h-28 -ml-14 -mt-14 rounded-full border-2 border-rose-400/80 bg-slate-950/50 flex items-center justify-center pointer-events-none"
+              className="absolute w-24 h-24 -ml-12 -mt-12 rounded-full border-2 border-rose-400/80 bg-slate-950/50 flex items-center justify-center pointer-events-none"
               style={{ left: rightStick.originX, top: rightStick.originY }}
             >
               <div
