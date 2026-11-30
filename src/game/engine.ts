@@ -60,6 +60,8 @@ export class DeadReignEngine {
   private faction: Faction = 'zombie';
   private humanClass: HumanClassId = 'scout';
   private wave = 1;
+  private bossComboStep = 0;
+  private bossSpawnedWave = 0;
   private waveRemainingToSpawn = 0;
   private waveSpawnTimer = 0;
   private waveClearDelay = 0;
@@ -862,7 +864,7 @@ export class DeadReignEngine {
     const kind = Math.random() < 0.45 ? 'medkit' : 'dna';
     this.pickups.push({
       id: this.nextId++,
-      kind,
+      kind: finalKind,
       x: pos.x,
       y: pos.y,
       vx: 0,
@@ -883,12 +885,13 @@ export class DeadReignEngine {
       this.waveRemainingToSpawn = 0;
       this.waveSpawnTimer = 0;
       this.waveBanner = `${mapSpec.name} · No-Bot PvP`;
-      this.waveBannerTimer = 2.4;
+      if (waveNum % 10 === 0) { this.waveBanner = `BOSS PHASE ${waveNum} · ${this.faction === "zombie" ? "OMEGA EXTERMINATOR" : "APEX TITAN"}`; }
+    this.waveBannerTimer = waveNum % 10 === 0 ? 3.5 : 2.4;
       soundEngine.playWaveStart();
       return;
     }
 
-    this.waveRemainingToSpawn = 5 + waveNum * 2;
+    if (waveNum % 10 === 0) { this.enemies.length = 0; this.allies.length = 0; this.waveRemainingToSpawn = 1; } else { this.waveRemainingToSpawn = 5 + waveNum * 3; }
     this.waveSpawnTimer = 0.25; // Action starts immediately in Round 1!
     this.waveBanner =
       this.faction === 'zombie'
@@ -898,7 +901,8 @@ export class DeadReignEngine {
         : waveNum % 3 === 0
           ? `Round ${waveNum} · Alpha Horde`
           : `Round ${waveNum} · Outbreak Surge`;
-    this.waveBannerTimer = 2.4;
+    if (waveNum % 10 === 0) { this.waveBanner = `BOSS PHASE ${waveNum} · ${this.faction === "zombie" ? "OMEGA EXTERMINATOR" : "APEX TITAN"}`; }
+    this.waveBannerTimer = waveNum % 10 === 0 ? 3.5 : 2.4;
     soundEngine.playWaveStart();
 
     if (this.isMultiplayer && this.isHost) {
@@ -1564,7 +1568,7 @@ export class DeadReignEngine {
       }
     }
 
-    const scale = 1 + (this.wave - 1) * 0.16;
+    const isBoss = this.wave % 10 === 0 && this.bossSpawnedWave !== this.wave; if (isBoss) { this.bossSpawnedWave = this.wave; } const finalKind: EnemyKind = isBoss ? (this.faction === "zombie" ? "exterminator" : "feral_brute") : kind; const scale = 1 + (this.wave - 1) * 0.25 + Math.floor(this.wave / 10) * 0.5; const speedScale = Math.min(1.85, 1 + (this.wave - 1) * 0.035); const windupScale = Math.max(0.45, 1 - (this.wave - 1) * 0.025);
     const specs: Record<
       EnemyKind,
       { hp: number; speed: number; radius: number; windup: number; xp: number; score: number; label: string }
@@ -1580,22 +1584,22 @@ export class DeadReignEngine {
       feral_brute: { hp: 165, speed: 118, radius: 23, windup: 0.5, xp: 34, score: 140, label: 'Zombie Brute' },
     };
 
-    const s = specs[kind];
+    const s = specs[finalKind];
     this.enemies.push({
       id: this.nextId++,
-      kind,
+      kind: finalKind,
       x,
       y,
       vx: 0,
       vy: 0,
-      radius: s.radius,
-      hp: Math.round(s.hp * scale),
-      maxHp: Math.round(s.hp * scale),
-      speed: s.speed,
+      radius: isBoss ? Math.round(s.radius * 1.65) : s.radius,
+      hp: Math.round(s.hp * scale * (isBoss ? 5.5 : 1)),
+      maxHp: Math.round(s.hp * scale * (isBoss ? 5.5 : 1)),
+      speed: Math.round(s.speed * speedScale * (isBoss ? 1.15 : 1)),
       angle: Math.atan2(this.player.y - y, this.player.x - x),
       state: 'chase',
       stateTimer: 0.7 + Math.random() * 0.6,
-      windupDuration: s.windup,
+      windupDuration: Math.max(0.18, s.windup * windupScale * (isBoss ? 0.7 : 1)),
       hitFlash: 0,
       squash: 1,
       acidTimer: 0,
@@ -1634,19 +1638,19 @@ export class DeadReignEngine {
       brute: { hp: 150 + this.wave * 18, speed: 132, radius: 22 },
       trooper: { hp: 95 + this.wave * 12, speed: 155, radius: 17 },
     };
-    const s = specs[kind];
+    const s = specs[finalKind];
     this.allies.push({
       id: this.nextId++,
       faction,
-      kind,
+      kind: finalKind,
       x,
       y,
       vx: 0,
       vy: 0,
-      radius: s.radius,
+      radius: isBoss ? Math.round(s.radius * 1.65) : s.radius,
       hp: s.hp,
       maxHp: s.hp,
-      speed: s.speed,
+      speed: Math.round(s.speed * speedScale * (isBoss ? 1.15 : 1)),
       angle: Math.random() * Math.PI * 2,
       walkPhase: Math.random() * Math.PI * 2,
       attackTimer: 0,
@@ -1850,7 +1854,7 @@ export class DeadReignEngine {
                 if (ai !== -1) this.allies.splice(ai, 1);
               }
             } else {
-              this.damagePlayer(dmg);
+              this.damagePlayer(dmg); if (this.wave % 10 === 0) { const step = this.bossComboStep++ % 2; for (let i = 0; i < (step === 0 ? 8 : 5); i++) { this.spawnEnemyProjectile(e.x, e.y, e.angle + (step === 0 ? (i * Math.PI * 2) / 8 : (i - 2) * 0.2), 380, 14, 1.1, '#a855f7', 'enemy_bullet', 6); } }
             }
           }
         }
@@ -1955,7 +1959,7 @@ export class DeadReignEngine {
   private fireEnemyWeapon(e: Enemy): void {
     const muzzleX = e.x + Math.cos(e.angle) * (e.radius + 8);
     const muzzleY = e.y + Math.sin(e.angle) * (e.radius + 8);
-    e.squash = 0.85;
+    e.squash = 0.85; if (this.wave % 10 === 0) { const step = this.bossComboStep++ % 3; soundEngine.playEnemyShot(true); if (step === 0) { for (let i = 0; i < 12; i++) { this.spawnEnemyProjectile(muzzleX, muzzleY, e.angle + (i * Math.PI * 2) / 12, 360, 14, 1.5, '#f43f5e', 'enemy_bullet', 6); } } else if (step === 1) { for (let i = -3; i <= 3; i++) { this.spawnEnemyProjectile(muzzleX, muzzleY, e.angle + i * 0.14, 520, 13, 1.2, '#fb923c', 'enemy_bullet', 5); } } else { e.vx = Math.cos(e.angle) * 440; e.vy = Math.sin(e.angle) * 440; for (let i = -1; i <= 1; i++) { this.spawnEnemyProjectile(muzzleX, muzzleY, e.angle + i * 0.08, 780, 18, 1.3, '#facc15', 'enemy_bullet', 6); } } return; }
 
     if (e.kind === 'scout') {
       soundEngine.playEnemyShot(false);
@@ -2067,7 +2071,7 @@ export class DeadReignEngine {
       hitEnemyIds: [],
       color,
       trailColor: color,
-      kind,
+      kind: finalKind,
       knockback: 80,
     });
   }
