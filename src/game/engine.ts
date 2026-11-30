@@ -1547,20 +1547,23 @@ export class DeadReignEngine {
       return r < 0.72 ? 'scout' : 'shotgunner';
     }
     if (wave === 2) {
-      if (r < 0.45) return 'scout';
-      if (r < 0.8) return 'shotgunner';
+      if (r < 0.35) return 'scout';
+      if (r < 0.62) return 'shotgunner';
+      if (r < 0.82) return 'bomber';
       return 'sniper';
     }
     if (wave === 3) {
-      if (r < 0.3) return 'scout';
-      if (r < 0.58) return 'shotgunner';
-      if (r < 0.8) return 'sniper';
+      if (r < 0.24) return 'scout';
+      if (r < 0.46) return 'shotgunner';
+      if (r < 0.64) return 'bomber';
+      if (r < 0.82) return 'sniper';
       return 'pyro';
     }
     if (r < 0.25) return 'scout';
     if (r < 0.48) return 'shotgunner';
     if (r < 0.68) return 'sniper';
-    if (r < 0.85) return 'pyro';
+    if (r < 0.72) return 'pyro';
+    if (r < 0.88) return 'bomber';
     return 'grenadier';
   }
 
@@ -1606,6 +1609,7 @@ export class DeadReignEngine {
       feral_shambler: { hp: 64, speed: 142, radius: 17, windup: 0.35, xp: 15, score: 55, label: 'Shambler' },
       feral_runner: { hp: 48, speed: 215, radius: 15, windup: 0.25, xp: 18, score: 70, label: 'Runner' },
       feral_brute: { hp: 165, speed: 118, radius: 23, windup: 0.5, xp: 34, score: 140, label: 'Zombie Brute' },
+      bomber: { hp: 58, speed: 225, radius: 16, windup: 0.25, xp: 26, score: 120, label: 'Suicide Bomber' },
     };
 
     const s = specs[kind];
@@ -1802,6 +1806,23 @@ export class DeadReignEngine {
   }
 
   private updateEnemies(dt: number): void {
+    for (let bi = this.enemies.length - 1; bi >= 0; bi--) {
+      const e = this.enemies[bi];
+      if (e.kind !== 'bomber') continue;
+      const dx = this.player.x - e.x;
+      const dy = this.player.y - e.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 62 && this.respawnTimer <= 0) {
+        this.spawnRing(e.x, e.y, 135, '#ef4444');
+        this.spawnBurst(e.x, e.y, 26, '#f97316', 310, 0.45);
+        this.cam.shake = Math.max(this.cam.shake, 14);
+        playGunSfx('riot_shotgun');
+        if (dist < 130) {
+          this.damagePlayer(Math.round(32 + this.wave * 4), 'Suicide Bomber');
+        }
+        e.hp = 0;
+      }
+    }
     const p = this.player;
 
     for (let idx = this.enemies.length - 1; idx >= 0; idx--) {
@@ -3292,6 +3313,21 @@ export class DeadReignEngine {
   private renderAllies(ctx: CanvasRenderingContext2D): void {
     for (const a of this.allies) {
       if (a.faction === 'human') {
+        // BOMBER_VEST
+        if (typeof e !== 'undefined' && e && e.kind === 'bomber') {
+          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.025);
+          ctx.save();
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + pulse * 0.55})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.radius + 6 + pulse * 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = pulse > 0.5 ? '#ef4444' : '#facc15';
+          ctx.beginPath();
+          ctx.arc(e.x, e.y - e.radius - 6, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         this.drawArticulatedHuman(ctx, {
           x: a.x,
           y: a.y,
@@ -3700,18 +3736,25 @@ export class DeadReignEngine {
     if (!isPlayer && !weapon) {
       ctx.save();
       const swing = Math.sin(walkPhase * 1.4) * 0.35;
-      ctx.translate(radius * 0.55, radius * 0.55);
-      ctx.rotate(swing - 0.3);
-      ctx.fillStyle = '#78716c';
-      ctx.fillRect(0, -2, 10, 4);
-      ctx.fillStyle = allyKind === 'brute' ? '#ef4444' : '#cbd5e1';
+      ctx.translate(radius * 0.55, radius * 0.5);
+      ctx.rotate(swing - 0.25);
+      // Red steel crowbar shaft
+      ctx.strokeStyle = allyKind === 'brute' ? '#f59e0b' : '#dc2626';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(8, -4);
-      ctx.lineTo(22, -6);
-      ctx.lineTo(25, 2);
-      ctx.lineTo(8, 3);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(18, 0);
+      // Curved crowbar hook at the tip
+      ctx.quadraticCurveTo(25, 0, 23, -7);
+      ctx.stroke();
+      // Steel pry tip highlight
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(21, -4);
+      ctx.lineTo(24, -8);
+      ctx.stroke();
       ctx.restore();
     }
 

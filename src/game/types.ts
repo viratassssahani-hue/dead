@@ -110,7 +110,8 @@ export type EnemyKind =
   | 'exterminator'
   | 'feral_shambler'
   | 'feral_runner'
-  | 'feral_brute';
+  | 'feral_brute'
+  | 'bomber';
 
 export interface ZombieStats {
   maxHp: number;
