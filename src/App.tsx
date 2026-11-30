@@ -460,6 +460,7 @@ export default function App() {
 
       <button type="button" onClick={() => setShowShopModal(true)} className="fixed top-2 right-12 z-40 rounded-lg border border-amber-400/60 bg-[#0b100d]/90 px-2.5 py-1.5 text-xs font-bold text-amber-300 shadow-lg cursor-pointer">🪙 {coins} Shop</button>
       {showShopModal && <ShopModal onClose={() => setShowShopModal(false)} />}
+      {showShopModal && <ShopModal onClose={() => setShowShopModal(false)} />}
       {hud.phase === 'MUTATION_TREE' && (
         <MutationTreeModal
           hud={hud}
@@ -467,19 +468,7 @@ export default function App() {
           onClose={() => engineRef.current?.setPhase('PLAYING')}
         />
       )}
-      }
-      }
-      {hud.phase === 'MUTATION_TREE' && (
-        <MutationTreeModal
-          hud={hud}
-          onUpgrade={handleUpgradeMutation}
-          onClose={() => engineRef.current?.setPhase('PLAYING')}
-        />
-      ){hud.phase === 'MUTATION_TREE' && (
-        <MutationTreeModal
-          hud={hud}
-          onUpgrade={handleUpgradeMutation}
-          onClose={() => engineRef.current?.setPhase('PLAYING')}
+      => engineRef.current?.setPhase('PLAYING')}
         />
       )}(
         <MutationTreeModal
