@@ -259,6 +259,7 @@ export interface HUDStateSnapshot {
   p2pConnectedPeers: number;
   zombieTeamScore: number;
   humanTeamScore: number;
+  pvpWinner: Faction | null;
   killFeed: KillFeedItem[];
   remoteCount: number;
 }

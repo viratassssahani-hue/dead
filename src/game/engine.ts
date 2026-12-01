@@ -120,6 +120,7 @@ export class DeadReignEngine {
   private isHost = true;
   private zombieTeamScore = 0;
   private humanTeamScore = 0;
+  private pvpWinner: Faction | null = null;
   private remotePlayers = new Map<string, RemotePlayer>();
   private killFeed: KillFeedItem[] = [];
   private pingMarkers: PingMarker[] = [];
@@ -462,8 +463,9 @@ export class DeadReignEngine {
     this.noBots = room?.noBots ?? options?.noBots ?? false;
     this.roomCode = room?.code ?? null;
     this.isHost = !this.isMultiplayer || !room || room.hostId === multiplayerClient.getMyId();
-    this.zombieTeamScore = room?.zombieScore ?? 0;
-    this.humanTeamScore = room?.humanScore ?? 0;
+    this.zombieTeamScore = 0;
+    this.humanTeamScore = 0;
+    this.pvpWinner = null;
     this.p2pConnectedPeers = p2pTransport.getOpenPeerCount();
 
     if (room) {
@@ -633,6 +635,15 @@ export class DeadReignEngine {
     if (ev.type === 'room_update') {
       if (this.isMultiplayer) {
         this.syncRemotePlayersFromRoom(ev.room);
+        this.zombieTeamScore = Math.max(this.zombieTeamScore, ev.room.zombieScore);
+        this.humanTeamScore = Math.max(this.humanTeamScore, ev.room.humanScore);
+        if (this.noBots && this.phase === 'PLAYING') {
+          if (this.zombieTeamScore >= 20) {
+            this.triggerPvpWin('zombie');
+          } else if (this.humanTeamScore >= 20) {
+            this.triggerPvpWin('human');
+          }
+        }
       }
     } else if (ev.type === 'peer_state') {
       const rp = this.remotePlayers.get(ev.playerId);
@@ -700,11 +711,6 @@ export class DeadReignEngine {
       this.comboTimer = 6.5;
       this.comboMultiplier = Math.min(3.5, 1 + Math.floor(this.comboCount / 3) * 0.25);
       this.grantXp(45, true);
-      // MP_20_KILL_WIN
-      if (this.isMultiplayer && this.kills >= 20) {
-        this.spawnFloatingText(this.player.x, this.player.y - 60, "🏆 20 KILLS! TEAM VICTORY!", "#fbbf24", 1.5);
-        this.phase = "GAME_OVER";
-      }
       soundEngine.playHit(true);
       this.spawnFloatingText(
         this.player.x,
@@ -720,6 +726,30 @@ export class DeadReignEngine {
           this.player.y + Math.sin(this.player.angle) * 85,
           `KO ${ev.victimName} · ${this.comboCount}x COMBO`
         );
+      }
+      this.emitHUD();
+    } else if (ev.type === 'team_death') {
+      this.zombieTeamScore = Math.max(this.zombieTeamScore, ev.zombieScore);
+      this.humanTeamScore = Math.max(this.humanTeamScore, ev.humanScore);
+      if (ev.killerName) {
+        const killerTeam: Faction = ev.victimTeam === 'zombie' ? 'human' : 'zombie';
+        this.killFeed = [
+          {
+            id: this.nextId++,
+            killerName: ev.killerName,
+            killerTeam,
+            victimName: ev.victimName,
+            weaponName: ev.weaponName || 'Weapon',
+          },
+          ...this.killFeed,
+        ].slice(0, 4);
+      }
+      if (this.noBots && this.phase === 'PLAYING') {
+        if (this.zombieTeamScore >= 20) {
+          this.triggerPvpWin('zombie');
+        } else if (this.humanTeamScore >= 20) {
+          this.triggerPvpWin('human');
+        }
       }
       this.emitHUD();
     } else if (ev.type === 'p2p_peers_changed') {
@@ -748,6 +778,14 @@ export class DeadReignEngine {
         this.beginWave(ev.wave);
       }
     }
+  }
+
+  private triggerPvpWin(winner: Faction): void {
+    if (this.phase === 'GAME_OVER') return;
+    this.pvpWinner = winner;
+    this.respawnTimer = 0;
+    soundEngine.playWaveStart();
+    this.setPhase('GAME_OVER');
   }
 
   public sendQuickPing(text: string): void {
@@ -3290,6 +3328,24 @@ export class DeadReignEngine {
               weaponName: weaponName || 'Weapon',
             });
           }
+          if (this.faction === 'zombie') {
+            this.humanTeamScore += 1;
+          } else {
+            this.zombieTeamScore += 1;
+          }
+          multiplayerClient.send({
+            type: 'team_death',
+            victimTeam: this.faction,
+            victimName: 'Player',
+            killerName: attackerName,
+            weaponName: weaponName || 'Weapon',
+            zombieScore: this.zombieTeamScore,
+            humanScore: this.humanTeamScore,
+          });
+          if (this.noBots && (this.zombieTeamScore >= 20 || this.humanTeamScore >= 20)) {
+            this.triggerPvpWin(this.zombieTeamScore >= 20 ? 'zombie' : 'human');
+            return;
+          }
           this.respawnTimer = 3.0;
           this.spawnFloatingText(
             p.x,
@@ -3731,6 +3787,7 @@ export class DeadReignEngine {
       p2pConnectedPeers: this.p2pConnectedPeers,
       zombieTeamScore: this.zombieTeamScore,
       humanTeamScore: this.humanTeamScore,
+      pvpWinner: this.pvpWinner,
       killFeed: this.killFeed,
       remoteCount: this.remotePlayers.size,
     });

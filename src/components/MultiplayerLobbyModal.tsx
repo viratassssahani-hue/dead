@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { HUMAN_CLASSES, MAP_LIST } from '../game/data';
 import { multiplayerClient, RoomStateInfo } from '../game/multiplayer';
 import { BleDeviceSummary, p2pTransport } from '../game/p2p';
+import { voiceChat } from '../game/voiceChat';
 import { Faction, HumanClassId, MapId } from '../game/types';
 import { MiniMapPreview } from './MiniMapPreview';
 
@@ -61,9 +62,12 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   const [directCodeIn, setDirectCodeIn] = useState<string>('');
   const [directStatus, setDirectStatus] = useState<string | null>(null);
   const [bleInfo, setBleInfo] = useState<BleDeviceSummary>(() => p2pTransport.getBleState());
+  const [voice, setVoice] = useState(() => voiceChat.getSnapshot());
 
   useEffect(() => {
     multiplayerClient.connect();
+    voiceChat.bindMultiplayer();
+    const unsubVoice = voiceChat.subscribe(() => setVoice(voiceChat.getSnapshot()));
     const unsub = multiplayerClient.subscribe((ev) => {
       if (ev.type === 'connected') {
         setConnected(true);
@@ -82,7 +86,10 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
         setP2pCount(ev.count);
       }
     });
-    return unsub;
+    return () => {
+      unsubVoice();
+      unsub();
+    };
   }, []);
 
   const persistName = (name: string) => {
@@ -159,6 +166,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   };
 
   const handleLeaveRoom = () => {
+    voiceChat.stop();
     multiplayerClient.leaveRoom();
     setRoom(null);
   };
@@ -325,7 +333,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                     : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
                 } ${room && !isHost ? 'opacity-65 cursor-not-allowed' : ''}`}
               >
-                No Bots Mode (Pure PvP): {activeNoBots ? 'ON' : 'OFF'}
+                No Bots PvP (20 Deaths = Loss): {activeNoBots ? 'ON' : 'OFF'}
               </button>
             </div>
 
@@ -489,20 +497,68 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                       />
 
                       {p2pCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onLaunchDirectP2P({
-                              faction: initialFaction,
-                              humanClass: initialHumanClass,
-                              mapId: initialMapId,
-                              noBots: initialNoBots,
-                            })
-                          }
-                          className="w-full min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] font-display font-bold text-xl tracking-wide cursor-pointer"
-                        >
-                          Start Direct P2P Match ({p2pCount} Peer Connected)
-                        </button>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/80 border border-slate-700 px-3 py-2">
+                            <div className="text-xs">
+                              <span className="font-semibold text-emerald-300">Free Voice Chat</span>
+                              <span className="text-slate-400 ml-2 font-mono-num">
+                                {voice.active
+                                  ? voice.muted
+                                    ? 'Muted'
+                                    : voice.localSpeaking
+                                      ? 'Speaking...'
+                                      : `Live (${voice.connectedPeers} audio)`
+                                  : 'Off'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {!voice.active ? (
+                                <button
+                                  type="button"
+                                  disabled={!voice.supported || voice.connecting}
+                                  onClick={() => void voiceChat.start()}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04120b] text-xs font-bold cursor-pointer"
+                                >
+                                  {voice.connecting ? 'Connecting...' : '🎙️ Join Voice'}
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => voiceChat.toggleMute()}
+                                    className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-100 cursor-pointer"
+                                  >
+                                    {voice.muted ? '🔇 Unmute' : '🎙️ Mute'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => voiceChat.stop()}
+                                    className="px-3 py-1.5 rounded-lg bg-rose-950 border border-rose-500/50 text-xs font-semibold text-rose-200 cursor-pointer"
+                                  >
+                                    Leave
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          {voice.error && (
+                            <div className="text-[11px] text-rose-300 font-medium">{voice.error}</div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onLaunchDirectP2P({
+                                faction: initialFaction,
+                                humanClass: initialHumanClass,
+                                mapId: initialMapId,
+                                noBots: initialNoBots,
+                              })
+                            }
+                            className="w-full min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] font-display font-bold text-xl tracking-wide cursor-pointer"
+                          >
+                            Start Direct P2P Match ({p2pCount} Peer Connected)
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -591,6 +647,74 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* Free WebRTC P2P Voice Chat Bar */}
+              <div className="rounded-xl bg-slate-950/90 border border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-emerald-300 flex items-center gap-2">
+                    <span>🎙️ Free P2P Voice Chat</span>
+                    {voice.active && (
+                      <span
+                        className={`text-[10px] font-mono-num px-1.5 py-0.5 rounded border ${
+                          voice.muted
+                            ? 'bg-rose-950/80 border-rose-500/40 text-rose-200'
+                            : voice.localSpeaking
+                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {voice.muted
+                          ? 'MIC MUTED'
+                          : voice.localSpeaking
+                            ? 'SPEAKING'
+                            : `LIVE · ${voice.connectedPeers} PEER${voice.connectedPeers === 1 ? '' : 'S'}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {voice.error
+                      ? voice.error
+                      : voice.supported
+                        ? 'Talk free peer-to-peer with room players using your mic.'
+                        : 'Microphone voice chat unavailable on this browser.'}
+                  </div>
+                </div>
+                {voice.supported && (
+                  <div className="flex items-center gap-2">
+                    {!voice.active ? (
+                      <button
+                        type="button"
+                        disabled={voice.connecting}
+                        onClick={() => void voiceChat.start()}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] text-xs font-bold cursor-pointer"
+                      >
+                        {voice.connecting ? 'Connecting...' : 'Join Voice'}
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => voiceChat.toggleMute()}
+                          className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                            voice.muted
+                              ? 'bg-rose-950/80 border-rose-500/60 text-rose-200'
+                              : 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+                          }`}
+                        >
+                          {voice.muted ? 'Unmute Mic' : 'Mute Mic'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => voiceChat.stop()}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-xs font-semibold text-rose-200 cursor-pointer"
+                        >
+                          Leave Voice
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-1">

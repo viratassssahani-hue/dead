@@ -1,4 +1,4 @@
-export const BOSS_CHARGE_MAX = 40;
+export const BOSS_CHARGE_MAX = 100;
 export const BOSS_DURATION_SEC = 60;
 export const BOSS_SPECIAL1_MAX = 3.5;
 export const BOSS_SPECIAL2_MAX = 6.0;

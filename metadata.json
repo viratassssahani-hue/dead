@@ -1,6 +1,6 @@
 {
   "name": "Dead Reign",
   "description": "A 2D reverse zombie survival mobile and desktop action game where you play as an evolving zombie wielding scavenged weapons and custom mutation trees against waves of armed human hunters.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

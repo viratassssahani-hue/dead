@@ -299,15 +299,27 @@ async function startServer() {
       }
 
       // Direct WebRTC P2P signaling relay
-      if (type === 'p2p_signal') {
+      if (type === 'p2p_signal' || type === 'voice_signal') {
         const targetId = String(msg.targetId || '');
-        const target = room.players.get(targetId);
-        if (target && target.ws.readyState === WebSocket.OPEN) {
-          sendTo(target.ws, {
-            type: 'p2p_signal',
-            fromId: playerId,
-            signal: msg.signal,
-          });
+        if (targetId) {
+          const target = room.players.get(targetId);
+          if (target && target.ws.readyState === WebSocket.OPEN) {
+            sendTo(target.ws, {
+              type,
+              fromId: playerId,
+              signal: msg.signal,
+            });
+          }
+        } else {
+          broadcast(
+            room,
+            {
+              type,
+              fromId: playerId,
+              signal: msg.signal,
+            },
+            playerId
+          );
         }
         return;
       }
@@ -407,6 +419,28 @@ async function startServer() {
             humanScore: room.humanScore,
           });
         }
+        return;
+      }
+
+      if (type === 'team_death') {
+        const victimTeam: Faction = msg.victimTeam === 'human' ? 'human' : 'zombie';
+        const zScore = Number(msg.zombieScore) || 0;
+        const hScore = Number(msg.humanScore) || 0;
+        room.zombieScore = Math.max(room.zombieScore, zScore);
+        room.humanScore = Math.max(room.humanScore, hScore);
+        broadcast(
+          room,
+          {
+            type: 'team_death',
+            victimTeam,
+            victimName: String(msg.victimName || me.name).slice(0, 20),
+            killerName: msg.killerName ? String(msg.killerName).slice(0, 20) : undefined,
+            weaponName: msg.weaponName ? String(msg.weaponName).slice(0, 24) : undefined,
+            zombieScore: room.zombieScore,
+            humanScore: room.humanScore,
+          },
+          playerId
+        );
         return;
       }
 

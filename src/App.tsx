@@ -20,6 +20,7 @@ import { soundEngine } from './game/audio';
 import { createInitialMutations, WEAPONS, ZOMBIE_WEAPON_ORDER } from './game/data';
 import { DeadReignEngine } from './game/engine';
 import { multiplayerClient } from './game/multiplayer';
+import { voiceChat } from './game/voiceChat';
 import {
   Faction,
   HUDStateSnapshot,
@@ -73,6 +74,7 @@ const INITIAL_HUD: HUDStateSnapshot = {
   p2pConnectedPeers: 0,
   zombieTeamScore: 0,
   humanTeamScore: 0,
+  pvpWinner: null,
   killFeed: [],
   remoteCount: 0,
 };
@@ -167,6 +169,7 @@ export default function App() {
 
   // Listen for multiplayer match_started events so all lobby players enter together
   useEffect(() => {
+    voiceChat.bindMultiplayer();
     const unsub = multiplayerClient.subscribe((ev) => {
       if (ev.type === 'match_started') {
         const engine = engineRef.current;
@@ -327,6 +330,7 @@ export default function App() {
 
   const handleStartSolo = () => {
     heldKeysRef.current.clear();
+    voiceChat.stop();
     multiplayerClient.leaveRoom();
     engineRef.current?.startNewGame({
       faction: selectedFaction,
@@ -374,6 +378,7 @@ export default function App() {
   const handleQuitToTitle = () => {
     heldKeysRef.current.clear();
     if (hud.isMultiplayer) {
+      voiceChat.stop();
       multiplayerClient.leaveRoom();
     }
     engineRef.current?.setPhase('TITLE_MENU');

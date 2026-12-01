@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { WEAPONS } from '../game/data';
 import { HUDStateSnapshot, WeaponId } from '../game/types';
+import { voiceChat } from '../game/voiceChat';
 
 interface GameHUDProps {
   hud: HUDStateSnapshot;
@@ -33,6 +34,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [weaponPickerOpen, setWeaponPickerOpen] = useState(false);
+  const [voice, setVoice] = useState(() => voiceChat.getSnapshot());
+
+  useEffect(() => voiceChat.subscribe(() => setVoice(voiceChat.getSnapshot())), []);
 
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const xpPct = Math.max(0, Math.min(100, (hud.xp / Math.max(1, hud.xpToNext)) * 100));
@@ -129,11 +133,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {hud.isMultiplayer ? (
               <>
                 <span className="font-mono-num text-emerald-300 font-semibold">
-                  {hud.zombieTeamScore}Z
+                  {hud.noBots ? `${hud.zombieTeamScore}/20Z` : `${hud.zombieTeamScore}Z`}
                 </span>
                 <span className="text-slate-500">v</span>
                 <span className="font-mono-num text-sky-300 font-semibold">
-                  {hud.humanTeamScore}H
+                  {hud.noBots ? `${hud.humanTeamScore}/20H` : `${hud.humanTeamScore}H`}
                 </span>
               </>
             ) : (
@@ -181,9 +185,51 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Top-Right: Shop + Merged Pause / Menu Controls */}
+        {/* Top-Right: Voice + Shop + Merged Pause / Menu Controls */}
         <div className="relative flex flex-col items-end">
           <div className="flex items-center gap-1.5">
+            {hud.isMultiplayer && voice.supported && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!voice.active) {
+                    void voiceChat.start();
+                  } else {
+                    voiceChat.toggleMute();
+                  }
+                }}
+                title={
+                  voice.active
+                    ? voice.muted
+                      ? 'Unmute Voice Chat'
+                      : 'Mute Voice Chat'
+                    : 'Join Free P2P Voice Chat'
+                }
+                className={`pointer-events-auto h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-md font-mono-num transition-colors ${
+                  voice.active
+                    ? voice.muted
+                      ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+                      : voice.localSpeaking
+                        ? 'bg-emerald-900/95 border-emerald-300 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
+                        : 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+                    : 'bg-[#090d0b]/90 border-white/15 text-slate-200 hover:border-emerald-400/60'
+                }`}
+              >
+                <span>{voice.active && voice.muted ? '🔇' : '🎙️'}</span>
+                <span className="hidden sm:inline">
+                  {voice.connecting
+                    ? '...'
+                    : voice.active
+                      ? voice.muted
+                        ? 'Muted'
+                        : voice.connectedPeers > 0
+                          ? `Live (${voice.connectedPeers})`
+                          : 'Live'
+                      : 'Voice'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenShop}
@@ -241,16 +287,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 Badges {unlockedBadges.length}/{hud.achievements.length}
               </button>
               {hud.isMultiplayer && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onQuickPing();
-                  }}
-                  className="px-2.5 py-1.5 rounded bg-amber-950/90 text-left text-xs font-semibold text-amber-200 cursor-pointer"
-                >
-                  Quick Ping
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onQuickPing();
+                    }}
+                    className="px-2.5 py-1.5 rounded bg-amber-950/90 text-left text-xs font-semibold text-amber-200 cursor-pointer"
+                  >
+                    Quick Ping
+                  </button>
+                  {voice.active && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        voiceChat.stop();
+                      }}
+                      className="px-2.5 py-1.5 rounded bg-rose-950/90 text-left text-xs font-semibold text-rose-200 cursor-pointer"
+                    >
+                      Leave Voice Chat
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -259,6 +319,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* Transient Top-Center Banners (anchored top-16 so they never block QuickWeaponBar) */}
       <div className="fixed top-16 inset-x-0 z-30 flex flex-col items-center gap-1 pointer-events-none px-2">
+        {hud.isMultiplayer && voice.error && (
+          <div className="bg-rose-950/90 border border-rose-500/60 rounded-lg px-3 py-0.5 text-[11px] font-semibold text-rose-200">
+            {voice.error}
+          </div>
+        )}
         {hud.respawnTimer > 0 && (
           <div className="bg-[#160b0d]/95 border border-rose-500/70 rounded-xl px-4 py-1.5 text-center shadow-2xl">
             <div className="font-display text-lg font-bold text-rose-300">

@@ -79,6 +79,16 @@ export type MultiplayerEvent =
       weapon: string;
     }
   | { type: 'kill_feed'; item: KillFeedItem; zombieScore?: number; humanScore?: number }
+  | {
+      type: 'team_death';
+      victimTeam: Faction;
+      victimName: string;
+      killerName?: string;
+      weaponName?: string;
+      zombieScore: number;
+      humanScore: number;
+    }
+  | { type: 'voice_signal'; fromId: string; signal: Record<string, unknown> }
   | { type: 'peer_ping'; name: string; team: Faction; x: number; y: number; text: string }
   | { type: 'wave_update'; wave: number }
   | { type: 'p2p_peers_changed'; count: number };
@@ -221,12 +231,42 @@ class MultiplayerClient {
             fromName: String(msg.fromName || 'Enemy'),
             weapon: String(msg.weapon || 'rifle'),
           });
-        } else if (msg.type === 'pvp_kill' && msg.killerId === this.playerId) {
+        } else if (
+          (msg.type === 'pvp_kill' || msg.type === 'pvp_killed') &&
+          msg.killerId === this.playerId
+        ) {
           this.emit({
             type: 'pvp_kill_credit',
             victimId: String(msg.victimId || fromId),
             victimName: String(msg.victimName || 'Player'),
-            weapon: String(msg.weapon || 'rifle'),
+            weapon: String(msg.weaponName || msg.weapon || 'Weapon'),
+          });
+        } else if (msg.type === 'team_death') {
+          const victimTeam: Faction = msg.victimTeam === 'human' ? 'human' : 'zombie';
+          const zScore = Number(msg.zombieScore) || 0;
+          const hScore = Number(msg.humanScore) || 0;
+          if (this.room) {
+            this.room.zombieScore = Math.max(this.room.zombieScore, zScore);
+            this.room.humanScore = Math.max(this.room.humanScore, hScore);
+          }
+          this.emit({
+            type: 'team_death',
+            victimTeam,
+            victimName: String(msg.victimName || 'Player'),
+            killerName: msg.killerName ? String(msg.killerName) : undefined,
+            weaponName: msg.weaponName ? String(msg.weaponName) : undefined,
+            zombieScore: zScore,
+            humanScore: hScore,
+          });
+        } else if (
+          msg.type === 'voice_signal' &&
+          msg.signal &&
+          (!msg.targetId || msg.targetId === this.playerId)
+        ) {
+          this.emit({
+            type: 'voice_signal',
+            fromId: String(msg.fromId || fromId),
+            signal: msg.signal as Record<string, unknown>,
           });
         }
       });
@@ -345,12 +385,35 @@ class MultiplayerClient {
               fromName: String(msg.fromName || 'Enemy'),
               weapon: String(msg.weapon || 'rifle'),
             });
-          } else if (msg.type === 'pvp_kill' && msg.killerId === this.playerId) {
+          } else if (
+            (msg.type === 'pvp_kill' || msg.type === 'pvp_killed') &&
+            msg.killerId === this.playerId
+          ) {
             this.emit({
               type: 'pvp_kill_credit',
               victimId: entry.fromId,
               victimName: String(msg.victimName || 'Player'),
-              weapon: String(msg.weapon || 'rifle'),
+              weapon: String(msg.weaponName || msg.weapon || 'Weapon'),
+            });
+          } else if (msg.type === 'team_death') {
+            this.emit({
+              type: 'team_death',
+              victimTeam: msg.victimTeam === 'human' ? 'human' : 'zombie',
+              victimName: String(msg.victimName || 'Player'),
+              killerName: msg.killerName ? String(msg.killerName) : undefined,
+              weaponName: msg.weaponName ? String(msg.weaponName) : undefined,
+              zombieScore: Number(msg.zombieScore) || 0,
+              humanScore: Number(msg.humanScore) || 0,
+            });
+          } else if (
+            msg.type === 'voice_signal' &&
+            msg.signal &&
+            (!msg.targetId || msg.targetId === this.playerId)
+          ) {
+            this.emit({
+              type: 'voice_signal',
+              fromId: entry.fromId,
+              signal: msg.signal as Record<string, unknown>,
             });
           }
         }
@@ -391,7 +454,29 @@ class MultiplayerClient {
       return;
     }
 
-    if (payload.type === 'player_attack' || payload.type === 'pvp_hit' || payload.type === 'pvp_kill') {
+    if (
+      payload.type === 'player_attack' ||
+      payload.type === 'pvp_hit' ||
+      payload.type === 'pvp_kill' ||
+      payload.type === 'pvp_killed' ||
+      payload.type === 'team_death' ||
+      payload.type === 'voice_signal'
+    ) {
+      if (payload.type === 'team_death') {
+        const zScore = Number(payload.zombieScore) || 0;
+        const hScore = Number(payload.humanScore) || 0;
+        this.room.zombieScore = Math.max(this.room.zombieScore, zScore);
+        this.room.humanScore = Math.max(this.room.humanScore, hScore);
+        void fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            zombieScore: this.room.zombieScore,
+            humanScore: this.room.humanScore,
+            updatedAt: now,
+          }),
+        }).catch(() => {});
+      }
       void fetch(`${FIREBASE_DB_URL}/rooms/${code}/events.json`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -399,6 +484,33 @@ class MultiplayerClient {
           ts: now,
           fromId: this.playerId,
           payload,
+        }),
+      }).catch(() => {});
+    }
+  }
+
+  public sendVoiceSignal(targetId: string, signal: Record<string, unknown>): void {
+    if (!this.playerId) return;
+    if (p2pTransport.getOpenPeerCount() > 0) {
+      p2pTransport.broadcastDirect({
+        type: 'voice_signal',
+        fromId: this.playerId,
+        targetId,
+        signal,
+      });
+    }
+    if (this.room && this.room.code !== 'OFFLINE') {
+      void fetch(`${FIREBASE_DB_URL}/rooms/${this.room.code}/events.json`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ts: Date.now(),
+          fromId: this.playerId,
+          payload: {
+            type: 'voice_signal',
+            targetId,
+            signal,
+          },
         }),
       }).catch(() => {});
     }
@@ -577,6 +689,8 @@ class MultiplayerClient {
 
   public startMatch(): void {
     if (!this.room) return;
+    this.room.zombieScore = 0;
+    this.room.humanScore = 0;
     if (this.room.code === 'OFFLINE' || p2pTransport.getOpenPeerCount() > 0) {
       this.room.started = true;
       p2pTransport.broadcastDirect({ type: 'offline_start' });
@@ -586,7 +700,12 @@ class MultiplayerClient {
     void fetch(`${FIREBASE_DB_URL}/rooms/${this.room.code}.json`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ started: true, updatedAt: Date.now() }),
+      body: JSON.stringify({
+        started: true,
+        zombieScore: 0,
+        humanScore: 0,
+        updatedAt: Date.now(),
+      }),
     }).catch(() => {});
   }
 
@@ -595,7 +714,7 @@ class MultiplayerClient {
     const pid = this.playerId;
     this.stopPolling();
     this.room = null;
-    if (code && pid) {
+    if (code && code !== 'OFFLINE' && pid) {
       void fetch(`${FIREBASE_DB_URL}/rooms/${code}/players/${pid}.json`, {
         method: 'DELETE',
       }).catch(() => {});
