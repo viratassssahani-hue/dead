@@ -1,3 +1,4 @@
+import { drawHumanCommander, drawMutationKing, drawZombieMeleeWeapon, getBossState } from './bossesAndWeapons';
 import { playGunSfx } from './gunSfx';
 import { shopStore } from './shop';
 import { achievementStore } from './achievements';
@@ -955,7 +956,7 @@ export class DeadReignEngine {
     }
 
     if (waveNum % 3 === 0) {
-      this.spawnEnemy('exterminator');
+      this.spawnEnemy(this.faction === 'human' ? 'mutation_king' : 'human_commander');
     }
   }
 
@@ -1610,6 +1611,8 @@ export class DeadReignEngine {
       feral_runner: { hp: 48, speed: 215, radius: 15, windup: 0.25, xp: 18, score: 70, label: 'Runner' },
       feral_brute: { hp: 165, speed: 118, radius: 23, windup: 0.5, xp: 34, score: 140, label: 'Zombie Brute' },
       bomber: { hp: 58, speed: 225, radius: 16, windup: 0.25, xp: 26, score: 120, label: 'Suicide Bomber' },
+      human_commander: { hp: 1200, speed: 128, radius: 32, windup: 0.6, xp: 180, score: 800, label: 'Elite Commander' },
+      mutation_king: { hp: 1500, speed: 118, radius: 36, windup: 0.55, xp: 200, score: 900, label: 'Mutation King' },
     };
 
     const s = specs[kind];
@@ -1806,6 +1809,64 @@ export class DeadReignEngine {
   }
 
   private updateEnemies(dt: number): void {
+    // BOSS_ABILITIES_LOOP
+    for (const e of this.enemies) {
+      if (e.kind !== 'human_commander' && e.kind !== 'mutation_king') continue;
+      const bs = getBossState(e.id);
+      bs.shieldTimer = Math.max(0, bs.shieldTimer - dt);
+      bs.rageTimer = Math.max(0, bs.rageTimer - dt);
+      bs.cloudTimer = Math.max(0, bs.cloudTimer - dt);
+      bs.abilityCooldown -= dt;
+
+      const dx = this.player.x - e.x;
+      const dy = this.player.y - e.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (e.kind === 'human_commander' && bs.abilityCooldown <= 0) {
+        const roll = Math.random();
+        if (roll < 0.35) {
+          // Shield Mode
+          bs.shieldTimer = 3.2;
+          this.spawnFloatingText(e.x, e.y - 45, 'SHIELD MODE!', '#38bdf8', 1.1);
+        } else if (roll < 0.68) {
+          // Tactical Dash
+          const ang = Math.atan2(dy, dx) + (Math.random() < 0.5 ? 1.4 : -1.4);
+          e.x = Math.max(60, Math.min(WORLD_WIDTH - 60, e.x + Math.cos(ang) * 140));
+          e.y = Math.max(60, Math.min(WORLD_HEIGHT - 60, e.y + Math.sin(ang) * 140));
+          this.spawnRing(e.x, e.y, 48, '#ef4444');
+        } else {
+          // Grenade Throw AoE
+          this.spawnRing(this.player.x, this.player.y, 110, '#f97316');
+          this.spawnBurst(this.player.x, this.player.y, 20, '#ef4444', 260, 0.4);
+          if (dist < 140) this.damagePlayer(24, 'Commander Grenade');
+        }
+        bs.abilityCooldown = 4.2;
+      } else if (e.kind === 'mutation_king') {
+        if (bs.cloudTimer > 0 && dist < e.radius + 70 && Math.random() < dt * 2.5) {
+          this.damagePlayer(6, 'Toxic Cloud');
+        }
+        if (bs.abilityCooldown <= 0) {
+          const roll = Math.random();
+          if (roll < 0.35) {
+            // Toxic Slam AoE
+            this.spawnRing(e.x, e.y, 145, '#4ade80');
+            this.spawnBurst(e.x, e.y, 24, '#22c55e', 280, 0.45);
+            if (dist < 145) this.damagePlayer(28, 'Toxic Slam');
+            this.spawnFloatingText(e.x, e.y - 48, 'TOXIC SLAM!', '#4ade80', 1.15);
+          } else if (roll < 0.68) {
+            // Toxic Cloud
+            bs.cloudTimer = 4.0;
+            this.spawnFloatingText(e.x, e.y - 48, 'TOXIC CLOUD!', '#86efac', 1.1);
+          } else {
+            // Rage Mode
+            bs.rageTimer = 4.5;
+            e.speed = 175;
+            this.spawnFloatingText(e.x, e.y - 48, 'RAGE MODE!', '#a3e635', 1.2);
+          }
+          bs.abilityCooldown = 4.5;
+        }
+      }
+    }
     for (let bi = this.enemies.length - 1; bi >= 0; bi--) {
       const e = this.enemies[bi];
       if (e.kind !== 'bomber') continue;
@@ -3313,6 +3374,11 @@ export class DeadReignEngine {
   private renderAllies(ctx: CanvasRenderingContext2D): void {
     for (const a of this.allies) {
       if (a.faction === 'human') {
+        if (typeof e !== 'undefined' && e && e.kind === 'human_commander') {
+          drawHumanCommander(ctx, e.x, e.y, e.angle, e.radius, getBossState(e.id));
+        } else if (typeof e !== 'undefined' && e && e.kind === 'mutation_king') {
+          drawMutationKing(ctx, e.x, e.y, e.angle, e.radius, getBossState(e.id));
+        }
         // BOMBER_VEST
         if (typeof e !== 'undefined' && e && e.kind === 'bomber') {
           const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.025);
@@ -3734,28 +3800,7 @@ export class DeadReignEngine {
     ctx.rotate(angle + sway);
     ctx.scale(squash, 2 - squash);
     if (!isPlayer && !weapon) {
-      ctx.save();
-      const swing = Math.sin(walkPhase * 1.4) * 0.35;
-      ctx.translate(radius * 0.55, radius * 0.5);
-      ctx.rotate(swing - 0.25);
-      // Red steel crowbar shaft
-      ctx.strokeStyle = allyKind === 'brute' ? '#f59e0b' : '#dc2626';
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(18, 0);
-      // Curved crowbar hook at the tip
-      ctx.quadraticCurveTo(25, 0, 23, -7);
-      ctx.stroke();
-      // Steel pry tip highlight
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(21, -4);
-      ctx.lineTo(24, -8);
-      ctx.stroke();
-      ctx.restore();
+      drawZombieMeleeWeapon(ctx, Math.round(x + y), radius, walkPhase);
     }
 
     const skinColor =

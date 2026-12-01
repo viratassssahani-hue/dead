@@ -111,7 +111,9 @@ export type EnemyKind =
   | 'feral_shambler'
   | 'feral_runner'
   | 'feral_brute'
-  | 'bomber';
+  | 'bomber'
+  | 'human_commander'
+  | 'mutation_king';
 
 export interface ZombieStats {
   maxHp: number;
