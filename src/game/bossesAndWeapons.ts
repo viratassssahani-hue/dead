@@ -748,9 +748,6 @@ export function drawAnimatedEquippedWeapon(
 
   const isMelee =
     weaponId === 'bone_cleaver' ||
-    weaponId === 'crowbar' ||
-    weaponId === 'spiked_bat' ||
-    weaponId === 'fire_axe' ||
     weaponId === 'chainsaw' ||
     weaponId === 'stun_baton';
 
@@ -800,43 +797,6 @@ export function drawAnimatedEquippedWeapon(
       ctx.fill();
       ctx.fillStyle = hasSkin ? skinGlow! : '#ef4444';
       ctx.fillRect(21, -5, 8, 9);
-    } else if (weaponId === 'crowbar') {
-      ctx.strokeStyle = hasSkin ? skinColor! : '#dc2626';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(21, 0);
-      ctx.quadraticCurveTo(28, 0, 26, -8);
-      ctx.stroke();
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(22, -2);
-      ctx.lineTo(27, -7);
-      ctx.stroke();
-    } else if (weaponId === 'spiked_bat') {
-      ctx.strokeStyle = hasSkin ? skinColor! : '#92400e';
-      ctx.lineWidth = 5.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(24, -1);
-      ctx.stroke();
-      ctx.fillStyle = hasSkin ? skinGlow! : '#e2e8f0';
-      ctx.fillRect(14, -7, 3, 12);
-      ctx.fillRect(20, -7, 3, 12);
-    } else if (weaponId === 'fire_axe') {
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(25, 0);
-      ctx.stroke();
-      ctx.fillStyle = hasSkin ? skinColor! : '#dc2626';
-      ctx.fillRect(17, -9, 10, 12);
-      ctx.fillStyle = hasSkin ? skinGlow! : '#f8fafc';
-      ctx.fillRect(18, -10, 8, 3);
     } else if (weaponId === 'chainsaw') {
       const jitterY = Math.sin(t * 90) * (isSwinging ? 1.8 : 0.7);
       ctx.translate(0, jitterY);
@@ -956,6 +916,53 @@ export function drawAnimatedEquippedWeapon(
     ctx.fillRect(12, -2, 20, 4);
     barrelEnd = 34;
     flashColor = '#38bdf8';
+  } else if (weaponId === 'rocket_launcher') {
+    // RPG-7 Olive Tube + Flared Warhead Tip + Exhaust Vent
+    ctx.fillStyle = hasSkin ? skinColor! : '#3f6212';
+    ctx.beginPath();
+    ctx.roundRect(-8, -4.5, 34, 9, 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-10, -5, 5, 10);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#ef4444';
+    ctx.beginPath();
+    ctx.moveTo(26, -5.5);
+    ctx.lineTo(37, 0);
+    ctx.lineTo(26, 5.5);
+    ctx.closePath();
+    ctx.fill();
+    barrelEnd = 37;
+    flashColor = '#fb923c';
+  } else if (weaponId === 'minigun') {
+    // Vulcan 6-Barrel Rotary Gatling
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(-2, -5.5, 14, 11, 3);
+    ctx.fill();
+    const spinY = Math.sin(t * (recoilRatio > 0.1 ? 65 : 10)) * 2.2;
+    ctx.fillStyle = hasSkin ? skinColor! : '#94a3b8';
+    ctx.fillRect(12, -4.5, 19, 2.5);
+    ctx.fillRect(12, -1.2 + spinY * 0.4, 20, 2.5);
+    ctx.fillRect(12, 2, 19, 2.5);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#eab308';
+    ctx.fillRect(24, -5, 3, 10);
+    barrelEnd = 33;
+    flashColor = '#fde047';
+  } else if (weaponId === 'plasma_cannon') {
+    // Glowing Bio-Plasma Twin Rail
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath();
+    ctx.roundRect(-1, -5, 25, 10, 4);
+    ctx.fill();
+    ctx.fillStyle = hasSkin ? skinColor! : '#9333ea';
+    ctx.fillRect(8, -4.5, 21, 3);
+    ctx.fillRect(8, 1.5, 21, 3);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#f0abfc';
+    ctx.beginPath();
+    ctx.arc(21, 0, 3.2 + Math.sin(t * 14) * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+    barrelEnd = 31;
+    flashColor = '#e879f9';
   }
 
   if (!reloading && recoilRatio > 0.48) {

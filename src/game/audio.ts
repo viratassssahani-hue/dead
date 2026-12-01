@@ -43,22 +43,6 @@ class SoundEngine {
         this.noiseBurst(ctx, now, 0.09, 1300, 0.13);
         return;
 
-      case 'crowbar':
-        this.noiseBurst(ctx, now, 0.07, 1900, 0.14);
-        this.tone(ctx, now, 'triangle', 490, 145, 0.1, 0.15);
-        this.tone(ctx, now + 0.02, 'sine', 980, 710, 0.08, 0.07);
-        return;
-
-      case 'spiked_bat':
-        this.noiseBurst(ctx, now, 0.09, 980, 0.16);
-        this.tone(ctx, now, 'triangle', 225, 55, 0.13, 0.2);
-        return;
-
-      case 'fire_axe':
-        this.noiseBurst(ctx, now, 0.15, 760, 0.19);
-        this.tone(ctx, now, 'sawtooth', 200, 44, 0.17, 0.2);
-        return;
-
       case 'chainsaw':
         this.tone(ctx, now, 'sawtooth', 115, 175, 0.16, 0.16);
         this.tone(ctx, now + 0.03, 'square', 235, 190, 0.15, 0.1);
@@ -69,6 +53,23 @@ class SoundEngine {
         this.tone(ctx, now, 'square', 840, 310, 0.11, 0.12);
         this.noiseBurst(ctx, now, 0.1, 3400, 0.15);
         this.tone(ctx, now + 0.04, 'sawtooth', 1280, 500, 0.08, 0.09);
+        return;
+
+      case 'rocket_launcher':
+        this.tone(ctx, now, 'sawtooth', 180, 52, 0.3, 0.23);
+        this.noiseBurst(ctx, now, 0.26, 950, 0.24);
+        this.tone(ctx, now + 0.05, 'triangle', 420, 140, 0.22, 0.12);
+        return;
+
+      case 'minigun':
+        this.noiseBurst(ctx, now, 0.042, 2400, 0.12);
+        this.tone(ctx, now, 'sawtooth', 260, 88, 0.04, 0.11);
+        return;
+
+      case 'plasma_cannon':
+        this.tone(ctx, now, 'sine', 960, 190, 0.19, 0.18);
+        this.tone(ctx, now + 0.02, 'sawtooth', 520, 120, 0.18, 0.14);
+        this.noiseBurst(ctx, now, 0.09, 2600, 0.1);
         return;
 
       case 'scrap_revolver':

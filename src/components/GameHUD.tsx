@@ -239,29 +239,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       </div>
 
-      {/* Transient Center Banners */}
-      <div className="flex flex-col items-center gap-1 pointer-events-none">
+      {/* Transient Top-Center Banners (anchored top-16 so they never block QuickWeaponBar) */}
+      <div className="fixed top-16 inset-x-0 z-30 flex flex-col items-center gap-1 pointer-events-none px-2">
         {hud.respawnTimer > 0 && (
-          <div className="bg-[#160b0d]/95 border border-rose-500/70 rounded-xl px-4 py-2 text-center shadow-2xl">
-            <div className="font-display text-xl font-bold text-rose-300">
+          <div className="bg-[#160b0d]/95 border border-rose-500/70 rounded-xl px-4 py-1.5 text-center shadow-2xl">
+            <div className="font-display text-lg font-bold text-rose-300">
               Respawning in {hud.respawnTimer.toFixed(1)}s
             </div>
           </div>
         )}
         {hud.waveBanner && (
           <div className="bg-[#0b100d]/90 border border-rose-500/40 rounded-lg px-4 py-1 text-center">
-            <div className="font-display text-lg font-bold text-slate-100">
+            <div className="font-display text-base sm:text-lg font-bold text-slate-100">
               {hud.waveBanner}
             </div>
           </div>
         )}
         {hud.lastUnlockBanner && (
-          <div className="bg-[#0b100d]/90 border border-amber-400/50 rounded-lg px-3 py-1 text-xs font-semibold text-amber-300">
+          <div className="bg-[#0b100d]/90 border border-amber-400/50 rounded-lg px-3 py-0.5 text-xs font-semibold text-amber-300">
             {hud.lastUnlockBanner}
           </div>
         )}
         {hud.achievementToast && (
-          <div className="bg-[#0b1510]/95 border border-emerald-400 rounded-lg px-3 py-1.5 flex items-center gap-2 shadow-lg">
+          <div className="bg-[#0b1510]/95 border border-emerald-400 rounded-lg px-3 py-1 flex items-center gap-2 shadow-lg">
             <span
               className="px-1.5 py-0.5 rounded font-mono-num text-[10px] font-bold border"
               style={{

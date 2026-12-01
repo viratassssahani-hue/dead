@@ -38,6 +38,7 @@ import {
   AchievementRecord,
   AllyZombie,
   Barrel,
+  BloodDecal,
   Enemy,
   EnemyKind,
   Faction,
@@ -199,6 +200,7 @@ export class DeadReignEngine {
   private enemies: Enemy[] = [];
   private projectiles: Projectile[] = [];
   private acidPools: AcidPool[] = [];
+  private bloodDecals: BloodDecal[] = [];
   private pickups: Pickup[] = [];
   private slashEffects: SlashArcEffect[] = [];
   private floatingTexts: FloatingText[] = [];
@@ -258,20 +260,21 @@ export class DeadReignEngine {
   ): Record<WeaponId, PlayerWeaponState> {
     const cls = HUMAN_CLASSES[humanClass] ?? HUMAN_CLASSES.scout;
     const humanPrimary = cls.primaryWeapon;
-    const allIds: WeaponId[] = [...ZOMBIE_WEAPON_ORDER, 'tactical_smg', 'riot_shotgun', 'laser_rifle', 'pyro_thrower'];
+    const allIds: WeaponId[] = [
+      ...ZOMBIE_WEAPON_ORDER,
+      'tactical_smg',
+      'riot_shotgun',
+      'laser_rifle',
+      'pyro_thrower',
+      'stun_baton',
+    ];
     const map = {} as Record<WeaponId, PlayerWeaponState>;
     for (const id of allIds) {
       let unlocked = false;
       if (faction === 'zombie') {
         unlocked = isMultiplayer
           ? ZOMBIE_WEAPON_ORDER.includes(id)
-          : id === 'bone_cleaver' ||
-            id === 'scrap_revolver' ||
-            id === 'crowbar' ||
-            id === 'spiked_bat' ||
-            id === 'fire_axe' ||
-            id === 'chainsaw' ||
-            id === 'stun_baton';
+          : id === 'bone_cleaver' || id === 'chainsaw' || id === 'scrap_revolver';
       } else {
         unlocked = isMultiplayer
           ? HUMAN_WEAPON_ORDER.includes(id)
@@ -513,6 +516,7 @@ export class DeadReignEngine {
     this.allies = [];
     this.projectiles = [];
     this.acidPools = [];
+    this.bloodDecals = [];
     this.pickups = [];
     this.slashEffects = [];
     this.floatingTexts = [];
@@ -1149,14 +1153,11 @@ export class DeadReignEngine {
 
     // Progressive weapon unlocks by wave
     const order = this.getWeaponOrder();
-    if (waveNum >= 2 && order[2] && !this.weapons[order[2]].unlocked) {
-      this.unlockWeapon(order[2]);
-    }
-    if (waveNum >= 3 && order[3] && !this.weapons[order[3]].unlocked) {
-      this.unlockWeapon(order[3]);
-    }
-    if (waveNum >= 4 && order[4] && !this.weapons[order[4]].unlocked) {
-      this.unlockWeapon(order[4]);
+    for (let wi = 2; wi < order.length; wi++) {
+      if (waveNum >= wi && order[wi] && !this.weapons[order[wi]].unlocked) {
+        this.unlockWeapon(order[wi]);
+        break;
+      }
     }
 
     const aliveBarrels = this.barrels.filter((b) => !b.exploded);
@@ -1329,6 +1330,7 @@ export class DeadReignEngine {
     this.updateEnemies(simDt);
     this.updateProjectiles(simDt);
     this.updateAcidPools(simDt);
+    this.updateBloodDecals(simDt);
     this.updatePickups(simDt);
     this.updateParticles(simDt);
     this.updateCamera(dt);
@@ -1646,9 +1648,9 @@ export class DeadReignEngine {
       spec.id === 'spine_railgun' || spec.id === 'laser_rifle' ? 6.5 : 2.5
     );
 
-    const muzzleX = p.x + Math.cos(p.angle) * 26;
-    const muzzleY = p.y + Math.sin(p.angle) * 26;
-    this.spawnBurst(muzzleX, muzzleY, 5, spec.accentColor, 180, 0.14);
+    const muzzleX = p.x + Math.cos(p.angle) * 28;
+    const muzzleY = p.y + Math.sin(p.angle) * 28;
+    this.spawnBurst(muzzleX, muzzleY, spec.id === 'rocket_launcher' ? 12 : 5, spec.accentColor, 180, 0.16);
 
     const shotCount = spec.pellets + (this.stats.twinShot ? 1 : 0);
     for (let i = 0; i < shotCount; i++) {
@@ -1664,11 +1666,15 @@ export class DeadReignEngine {
         vx: Math.cos(a) * spec.projectileSpeed,
         vy: Math.sin(a) * spec.projectileSpeed,
         radius:
-          spec.id === 'spine_railgun' || spec.id === 'laser_rifle'
-            ? 6
-            : spec.id === 'acid_spitter' || spec.id === 'pyro_thrower'
-              ? 5.5
-              : 4,
+          spec.id === 'rocket_launcher'
+            ? 8.5
+            : spec.id === 'plasma_cannon'
+              ? 8
+              : spec.id === 'spine_railgun' || spec.id === 'laser_rifle'
+                ? 6
+                : spec.id === 'acid_spitter' || spec.id === 'pyro_thrower'
+                  ? 5.5
+                  : 4,
         damage: spec.damage * this.stats.rangedDamageMult * (bossTransform.isActive() ? 1.45 : 1),
         life,
         maxLife: life,
@@ -1677,15 +1683,25 @@ export class DeadReignEngine {
         color: spec.accentColor,
         trailColor: spec.color,
         kind:
-          spec.id === 'acid_spitter'
-            ? 'acid'
-            : spec.id === 'spine_railgun' || spec.id === 'laser_rifle'
-              ? 'spine'
-              : spec.id === 'bio_scattergun' || spec.id === 'riot_shotgun'
-                ? 'pellet'
-                : 'bullet',
+          spec.id === 'rocket_launcher'
+            ? 'rocket'
+            : spec.id === 'plasma_cannon'
+              ? 'plasma'
+              : spec.id === 'acid_spitter'
+                ? 'acid'
+                : spec.id === 'spine_railgun' || spec.id === 'laser_rifle'
+                  ? 'spine'
+                  : spec.id === 'bio_scattergun' || spec.id === 'riot_shotgun'
+                    ? 'pellet'
+                    : 'bullet',
         knockback: spec.knockback,
         appliesAcid: (spec.acidChance ?? 0) > 0 || this.stats.acidDps > 0,
+        blastRadius:
+          spec.id === 'rocket_launcher'
+            ? 140
+            : spec.id === 'plasma_cannon'
+              ? 78
+              : undefined,
       });
     }
 
@@ -2593,7 +2609,9 @@ export class DeadReignEngine {
         proj.y < 0 ||
         proj.y > WORLD_HEIGHT
       ) {
-        if (proj.fromPlayer && proj.kind === 'acid' && Math.random() < 0.4) {
+        if (proj.kind === 'rocket') {
+          this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+        } else if (proj.fromPlayer && proj.kind === 'acid' && Math.random() < 0.4) {
           this.spawnAcidPool(proj.x, proj.y, 32, 12, 2.2);
         }
         this.projectiles.splice(i, 1);
@@ -2601,7 +2619,11 @@ export class DeadReignEngine {
       }
 
       if (proj.kind !== 'enemy_flame' && this.collidesWithObstacles(proj.x, proj.y, proj.radius)) {
-        this.spawnBurst(proj.x, proj.y, 5, proj.color, 130, 0.2);
+        if (proj.kind === 'rocket') {
+          this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+        } else {
+          this.spawnBurst(proj.x, proj.y, 5, proj.color, 130, 0.2);
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -2611,6 +2633,12 @@ export class DeadReignEngine {
         for (const barrel of this.barrels) {
           if (barrel.exploded) continue;
           if (Math.hypot(barrel.x - proj.x, barrel.y - proj.y) < barrel.radius + proj.radius) {
+            if (proj.kind === 'rocket') {
+              this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+              this.projectiles.splice(i, 1);
+              removed = true;
+              break;
+            }
             this.damageBarrel(barrel, proj.damage);
             proj.pierceLeft -= 1;
             if (proj.pierceLeft <= 0) {
@@ -2629,7 +2657,11 @@ export class DeadReignEngine {
             if (!rp.alive || rp.team === this.faction) continue;
             if (Math.hypot(rp.x - proj.x, rp.y - proj.y) < 20 + proj.radius) {
               rp.hitFlash = 1;
-              this.spawnBurst(rp.x, rp.y, 6, '#f43f5e', 160, 0.22);
+              this.spawnBurst(rp.x, rp.y, 8, '#dc2626', 180, 0.24);
+              this.spawnBloodSplatter(rp.x, rp.y, Math.atan2(proj.vy, proj.vx), true, false);
+              if (proj.kind === 'rocket') {
+                this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+              }
               multiplayerClient.send({
                 type: 'pvp_hit',
                 targetId: rp.id,
@@ -2637,7 +2669,7 @@ export class DeadReignEngine {
                 weapon: WEAPONS[this.activeWeapon].shortName,
               });
               proj.pierceLeft -= 1;
-              if (proj.pierceLeft <= 0) {
+              if (proj.pierceLeft <= 0 || proj.kind === 'rocket') {
                 this.projectiles.splice(i, 1);
                 hitRemote = true;
               }
@@ -2650,15 +2682,29 @@ export class DeadReignEngine {
         for (const e of [...this.enemies]) {
           if (proj.hitEnemyIds.includes(e.id)) continue;
           if (Math.hypot(e.x - proj.x, e.y - proj.y) < e.radius + proj.radius) {
+            if (proj.kind === 'rocket') {
+              this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+              this.projectiles.splice(i, 1);
+              break;
+            }
+            if (proj.kind === 'plasma') {
+              this.spawnRing(proj.x, proj.y, proj.blastRadius ?? 78, '#e879f9');
+              this.spawnBurst(proj.x, proj.y, 14, '#c084fc', 240, 0.3);
+              for (const splash of [...this.enemies]) {
+                if (splash !== e && Math.hypot(splash.x - proj.x, splash.y - proj.y) <= (proj.blastRadius ?? 78) + splash.radius) {
+                  this.damageEnemy(splash, proj.damage * 0.55, 0, 0, true, false);
+                }
+              }
+            }
             proj.hitEnemyIds.push(e.id);
             const speedMag = Math.max(1, Math.hypot(proj.vx, proj.vy));
             const kbX = (proj.vx / speedMag) * proj.knockback;
             const kbY = (proj.vy / speedMag) * proj.knockback;
-            this.damageEnemy(e, proj.damage, kbX, kbY, proj.kind === 'spine', false);
+            this.damageEnemy(e, proj.damage, kbX, kbY, proj.kind === 'spine' || proj.kind === 'plasma', false);
             if (proj.appliesAcid && this.stats.acidDps > 0) {
               e.acidTimer = Math.max(e.acidTimer, 3.0);
               e.acidDps = Math.max(e.acidDps, this.stats.acidDps);
-            } else if (proj.kind === 'acid') {
+            } else if (proj.kind === 'acid' || proj.kind === 'plasma') {
               e.acidTimer = Math.max(e.acidTimer, 2.5);
               e.acidDps = Math.max(e.acidDps, 12);
             }
@@ -2764,7 +2810,9 @@ export class DeadReignEngine {
       e.acidDps = Math.max(e.acidDps, this.stats.acidDps);
     }
 
-    this.spawnBurst(e.x, e.y, heavy ? 10 : 5, '#dc2626', 190, 0.28);
+    const bloodAngle = Math.hypot(kbX, kbY) > 1 ? Math.atan2(kbY, kbX) : Math.atan2(e.y - this.player.y, e.x - this.player.x);
+    this.spawnBloodSplatter(e.x, e.y, bloodAngle, heavy, false);
+    this.spawnBurst(e.x, e.y, heavy ? 16 : 9, '#dc2626', 230, 0.34);
     this.spawnFloatingText(
       e.x + (Math.random() - 0.5) * 14,
       e.y - e.radius - 6,
@@ -2822,7 +2870,10 @@ export class DeadReignEngine {
     soundEngine.playHit(true);
     this.cam.hitstop = Math.max(this.cam.hitstop, isMajorBoss ? 0.07 : 0.03);
     this.cam.shake = Math.max(this.cam.shake, isMajorBoss ? 14 : 4);
-    this.spawnBurst(e.x, e.y, isMajorBoss ? 34 : 14, '#ef4444', 240, 0.42);
+    const deathAng = Math.atan2(e.y - this.player.y, e.x - this.player.x);
+    this.spawnBloodSplatter(e.x, e.y, deathAng, true, isMajorBoss);
+    this.spawnBurst(e.x, e.y, isMajorBoss ? 44 : 20, '#ef4444', 270, 0.48);
+    this.spawnBurst(e.x, e.y, isMajorBoss ? 18 : 8, '#7f1d1d', 180, 0.42);
 
     this.checkAchievements({ killsDelta: 1, combo: this.comboCount });
 
@@ -2970,7 +3021,8 @@ export class DeadReignEngine {
     p.squash = 0.8;
     this.cam.shake = Math.max(this.cam.shake, 7.5);
     soundEngine.playPlayerHurt();
-    this.spawnBurst(p.x, p.y, 8, '#4ade80', 170, 0.26);
+    this.spawnBloodSplatter(p.x, p.y, Math.random() * Math.PI * 2, false, false);
+    this.spawnBurst(p.x, p.y, 12, '#dc2626', 190, 0.3);
     this.spawnFloatingText(p.x, p.y - 26, `-${Math.round(mitigated)}`, '#f87171', 1);
 
     if (this.stats.volatileBurst) {
@@ -3063,6 +3115,54 @@ export class DeadReignEngine {
             this.handleEnemyKilled(e, true);
           }
         }
+      }
+    }
+  }
+
+  private spawnBloodSplatter(
+    x: number,
+    y: number,
+    dirAngle: number,
+    heavy: boolean,
+    isBoss: boolean
+  ): void {
+    const shades = ['#991b1b', '#b91c1c', '#dc2626', '#7f1d1d'];
+    const count = isBoss ? 12 : heavy ? 7 : 4;
+    // Main blood pool underneath impact
+    this.bloodDecals.push({
+      x: x + (Math.random() - 0.5) * 8,
+      y: y + (Math.random() - 0.5) * 8,
+      radius: isBoss ? 28 : heavy ? 15 : 10,
+      angle: Math.random() * Math.PI * 2,
+      elongation: 1.15 + Math.random() * 0.35,
+      color: isBoss ? '#7f1d1d' : '#991b1b',
+      life: 24,
+      maxLife: 24,
+    });
+    for (let i = 0; i < count; i++) {
+      const ang = dirAngle + (Math.random() - 0.5) * (heavy ? 1.5 : 1.0);
+      const dist = (isBoss ? 22 : 10) + Math.random() * (isBoss ? 58 : heavy ? 36 : 22);
+      this.bloodDecals.push({
+        x: x + Math.cos(ang) * dist,
+        y: y + Math.sin(ang) * dist,
+        radius: (isBoss ? 6 : 3.2) + Math.random() * (heavy ? 6.5 : 4),
+        angle: ang,
+        elongation: 1.3 + Math.random() * 1.1,
+        color: shades[i % shades.length],
+        life: 20 + Math.random() * 6,
+        maxLife: 26,
+      });
+    }
+    if (this.bloodDecals.length > 240) {
+      this.bloodDecals.splice(0, this.bloodDecals.length - 240);
+    }
+  }
+
+  private updateBloodDecals(dt: number): void {
+    for (let i = this.bloodDecals.length - 1; i >= 0; i--) {
+      this.bloodDecals[i].life -= dt;
+      if (this.bloodDecals[i].life <= 0) {
+        this.bloodDecals.splice(i, 1);
       }
     }
   }
@@ -3437,6 +3537,7 @@ export class DeadReignEngine {
     ctx.translate(-this.cam.x, -this.cam.y);
 
     this.renderArenaFloor(ctx);
+    this.renderBloodDecals(ctx);
     this.renderAcidPools(ctx);
     this.renderEnemyTelegraphs(ctx);
     this.renderPickups(ctx);
@@ -3537,6 +3638,21 @@ export class DeadReignEngine {
     ctx.strokeStyle = mapSpec.borderColor;
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, WORLD_WIDTH - 20, WORLD_HEIGHT - 20);
+  }
+
+  private renderBloodDecals(ctx: CanvasRenderingContext2D): void {
+    for (const b of this.bloodDecals) {
+      const alpha = Math.min(0.86, (b.life / Math.min(6, b.maxLife)) * 0.86);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, b.radius * b.elongation, b.radius, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   private renderAcidPools(ctx: CanvasRenderingContext2D): void {
@@ -4345,7 +4461,7 @@ export class DeadReignEngine {
     ctx.roundRect(-stride - 5, radius * 0.65 - 6, 11, 6, 3);
     ctx.fill();
 
-    const isMelee = weapon === 'bone_cleaver' || weapon === 'crowbar' || weapon === 'spiked_bat' || weapon === 'fire_axe' || weapon === 'chainsaw' || weapon === 'stun_baton';
+    const isMelee = weapon === 'bone_cleaver' || weapon === 'chainsaw' || weapon === 'stun_baton';
     const swingAngle = isMelee && swingTimer > 0 ? (-0.95 + (swingProgress || 0.5) * 1.9) * swingDir : 0;
     ctx.save();
     ctx.translate(2, -radius * 0.78);
@@ -4470,6 +4586,35 @@ export class DeadReignEngine {
         ctx.strokeStyle = '#713f12';
         ctx.lineWidth = 2;
         ctx.stroke();
+      } else if (proj.kind === 'rocket') {
+        const ang = Math.atan2(proj.vy, proj.vx);
+        ctx.translate(proj.x, proj.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(-24, 0);
+        ctx.lineTo(-10, -5);
+        ctx.lineTo(-10, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-10, -3.5, 16, 7);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(6, -4.5);
+        ctx.lineTo(15, 0);
+        ctx.lineTo(6, 4.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (proj.kind === 'plasma') {
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.35)';
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, proj.radius * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         ctx.strokeStyle = proj.trailColor;
         ctx.lineWidth = proj.radius * 1.4;

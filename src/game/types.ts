@@ -34,15 +34,15 @@ export interface MapSpec {
 
 export type WeaponId =
   | 'bone_cleaver'
-  | 'crowbar'
-  | 'spiked_bat'
-  | 'fire_axe'
   | 'chainsaw'
   | 'stun_baton'
   | 'scrap_revolver'
   | 'bio_scattergun'
   | 'acid_spitter'
   | 'spine_railgun'
+  | 'rocket_launcher'
+  | 'minigun'
+  | 'plasma_cannon'
   | 'tactical_smg'
   | 'riot_shotgun'
   | 'laser_rifle'
@@ -362,7 +362,7 @@ export interface Projectile {
   hitEnemyIds: number[];
   color: string;
   trailColor: string;
-  kind: 'bullet' | 'pellet' | 'acid' | 'spine' | 'enemy_bullet' | 'enemy_flame' | 'enemy_grenade';
+  kind: 'bullet' | 'pellet' | 'acid' | 'spine' | 'rocket' | 'plasma' | 'enemy_bullet' | 'enemy_flame' | 'enemy_grenade';
   knockback: number;
   appliesAcid?: boolean;
   targetX?: number;
@@ -380,6 +380,17 @@ export interface AcidPool {
   maxLife: number;
   dps: number;
   fromPlayer: boolean;
+}
+
+export interface BloodDecal {
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  elongation: number;
+  color: string;
+  life: number;
+  maxLife: number;
 }
 
 export interface Pickup {
