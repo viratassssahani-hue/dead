@@ -7,7 +7,7 @@ export type GamePhase =
 
 export type Faction = 'zombie' | 'human';
 
-export type HumanClassId = 'scout' | 'breacher' | 'marksman' | 'pyro';
+export type HumanClassId = 'scout' | 'breacher' | 'marksman' | 'pyro' | 'medic' | 'heavy';
 
 export type MapId =
   | 'quarantine_street'
@@ -115,6 +115,10 @@ export type EnemyKind =
   | 'sniper'
   | 'pyro'
   | 'grenadier'
+  | 'riot_shield'
+  | 'medic'
+  | 'jetpack'
+  | 'rocket_trooper'
   | 'exterminator'
   | 'feral_shambler'
   | 'feral_runner'
@@ -339,7 +343,20 @@ export interface Enemy {
   label: string;
   arrivalTimer?: number;
   arrivalDuration?: number;
-  telegraphKind?: 'missile' | 'laser' | 'slam' | 'shield' | 'acid_nova' | 'leap' | 'bone_fan' | 'rage' | null;
+  telegraphKind?:
+    | 'missile'
+    | 'laser'
+    | 'slam'
+    | 'shield'
+    | 'orbital_strike'
+    | 'drone_summon'
+    | 'acid_nova'
+    | 'leap'
+    | 'bone_fan'
+    | 'rage'
+    | 'shockwave_roar'
+    | 'horde_summon'
+    | null;
   telegraphX?: number;
   telegraphY?: number;
   telegraphAngle?: number;
@@ -362,7 +379,7 @@ export interface Projectile {
   hitEnemyIds: number[];
   color: string;
   trailColor: string;
-  kind: 'bullet' | 'pellet' | 'acid' | 'spine' | 'rocket' | 'plasma' | 'enemy_bullet' | 'enemy_flame' | 'enemy_grenade';
+  kind: 'bullet' | 'pellet' | 'acid' | 'spine' | 'rocket' | 'plasma' | 'enemy_bullet' | 'enemy_flame' | 'enemy_grenade' | 'enemy_rocket';
   knockback: number;
   appliesAcid?: boolean;
   targetX?: number;

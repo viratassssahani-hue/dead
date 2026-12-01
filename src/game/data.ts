@@ -182,21 +182,21 @@ export const ZOMBIE_WEAPON_ORDER: WeaponId[] = [
   'chainsaw',
   'scrap_revolver',
   'bio_scattergun',
-  'acid_spitter',
   'minigun',
-  'spine_railgun',
-  'plasma_cannon',
   'rocket_launcher',
+  'acid_spitter',
+  'plasma_cannon',
+  'spine_railgun',
 ];
 
 export const HUMAN_WEAPON_ORDER: WeaponId[] = [
   'tactical_smg',
   'riot_shotgun',
+  'minigun',
+  'rocket_launcher',
   'laser_rifle',
   'pyro_thrower',
-  'minigun',
   'plasma_cannon',
-  'rocket_launcher',
   'scrap_revolver',
   'stun_baton',
 ];
@@ -220,7 +220,7 @@ export const HUMAN_CLASSES: Record<HumanClassId, HumanClassSpec> = {
     subtitle: 'Rapid Tactical SMG · High Sprint Speed',
     primaryWeapon: 'tactical_smg',
     maxHp: 115,
-    speed: 255,
+    speed: 258,
     color: '#38bdf8',
   },
   breacher: {
@@ -249,6 +249,24 @@ export const HUMAN_CLASSES: Record<HumanClassId, HumanClassSpec> = {
     maxHp: 135,
     speed: 230,
     color: '#facc15',
+  },
+  medic: {
+    id: 'medic',
+    name: 'Combat Medic',
+    subtitle: 'Bio-Regen Armor · +6 HP Heal on Kill',
+    primaryWeapon: 'tactical_smg',
+    maxHp: 130,
+    speed: 244,
+    color: '#4ade80',
+  },
+  heavy: {
+    id: 'heavy',
+    name: 'RPG Heavy',
+    subtitle: 'RPG-7 Rocket Launcher · +12% Blast Armor',
+    primaryWeapon: 'rocket_launcher',
+    maxHp: 165,
+    speed: 214,
+    color: '#ef4444',
   },
 };
 

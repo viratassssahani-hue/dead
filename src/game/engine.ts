@@ -274,11 +274,21 @@ export class DeadReignEngine {
       if (faction === 'zombie') {
         unlocked = isMultiplayer
           ? ZOMBIE_WEAPON_ORDER.includes(id)
-          : id === 'bone_cleaver' || id === 'chainsaw' || id === 'scrap_revolver';
+          : id === 'bone_cleaver' ||
+            id === 'chainsaw' ||
+            id === 'scrap_revolver' ||
+            id === 'bio_scattergun' ||
+            id === 'minigun' ||
+            id === 'rocket_launcher';
       } else {
         unlocked = isMultiplayer
           ? HUMAN_WEAPON_ORDER.includes(id)
-          : id === humanPrimary || id === 'scrap_revolver' || id === 'stun_baton';
+          : id === humanPrimary ||
+            id === 'tactical_smg' ||
+            id === 'riot_shotgun' ||
+            id === 'minigun' ||
+            id === 'rocket_launcher' ||
+            id === 'stun_baton';
       }
       map[id] = {
         id,
@@ -306,7 +316,7 @@ export class DeadReignEngine {
         maxHp,
         hp,
         moveSpeed: cls.speed + (this.level - 1) * 4,
-        armor: Math.min(0.35, (this.level - 1) * 0.03),
+        armor: Math.min(0.42, (this.level - 1) * 0.03 + (this.humanClass === 'heavy' ? 0.12 : 0)),
         meleeDamageMult: 1,
         meleeArcMult: 1,
         rangedDamageMult: 1 + (this.level - 1) * 0.09,
@@ -315,8 +325,8 @@ export class DeadReignEngine {
         bonusPierce: this.level >= 5 ? 1 : 0,
         dashCooldownMult: Math.pow(0.95, Math.min(6, this.level - 1)),
         dashDamage: 0,
-        killHeal: 3,
-        regenPerSec: 1.2,
+        killHeal: this.humanClass === 'medic' ? 6 : 3,
+        regenPerSec: this.humanClass === 'medic' ? 4.0 : 1.2,
         acidDps: 0,
         sporeRadius: 0,
         sporeDps: 0,
@@ -1038,6 +1048,66 @@ export class DeadReignEngine {
     }
   }
 
+  public triggerBossSpecial3(): void {
+    if (this.phase !== 'PLAYING') return;
+    if (!bossTransform.isActive() || bossTransform.special3Cooldown > 0) return;
+
+    bossTransform.triggerSpecial3();
+    this.cam.shake = Math.max(this.cam.shake, 17);
+    if (this.faction === 'zombie') {
+      // Move 3: Seismic Bone Barrage + Summon 2 Feral Runners
+      soundEngine.playBossSpecial('roar');
+      soundEngine.playBossSpecial('missile');
+      this.spawnRing(this.player.x, this.player.y, 240, '#bef264');
+      this.spawnBurst(this.player.x, this.player.y, 30, '#84cc16', 360, 0.5);
+      this.spawnFloatingText(this.player.x, this.player.y - 50, '🦴 BONE BARRAGE + HORDE!', '#bef264', 1.3);
+      for (let k = -3; k <= 3; k++) {
+        const a = this.player.angle + k * 0.14;
+        this.projectiles.push({
+          id: this.nextId++,
+          fromPlayer: true,
+          ownerTeam: 'zombie',
+          x: this.player.x + Math.cos(a) * 26,
+          y: this.player.y + Math.sin(a) * 26,
+          vx: Math.cos(a) * 1020,
+          vy: Math.sin(a) * 1020,
+          radius: 7,
+          damage: 115,
+          life: 0.9,
+          maxLife: 0.9,
+          pierceLeft: 4,
+          hitEnemyIds: [],
+          color: '#f8fafc',
+          trailColor: '#a3e635',
+          kind: 'spine',
+          knockback: 290,
+          appliesAcid: true,
+        });
+      }
+      if (this.allies.length < this.getMaxAllies() + 2) {
+        this.spawnAllyUnit(this.player.x - 42, this.player.y + 34, 'zombie', 'runner');
+        this.spawnAllyUnit(this.player.x + 42, this.player.y + 34, 'zombie', 'runner');
+      }
+    } else {
+      // Move 3: Orbital Strike Calldown
+      soundEngine.playBossSpecial('orbital');
+      this.spawnFloatingText(this.player.x, this.player.y - 50, '☄ ORBITAL STRIKE!', '#38bdf8', 1.3);
+      const targets: { x: number; y: number }[] = this.enemies.slice(0, 5).map((e) => ({ x: e.x, y: e.y }));
+      while (targets.length < 5) {
+        const k = targets.length;
+        const dist = 120 + k * 65;
+        targets.push({
+          x: Math.max(80, Math.min(WORLD_WIDTH - 80, this.player.x + Math.cos(this.player.angle) * dist)),
+          y: Math.max(80, Math.min(WORLD_HEIGHT - 80, this.player.y + Math.sin(this.player.angle) * dist)),
+        });
+      }
+      for (const t of targets) {
+        this.spawnRing(t.x, t.y, 115, '#38bdf8');
+        this.detonateExplosion(t.x, t.y, 115, 175, true);
+      }
+    }
+  }
+
   public triggerReload(): void {
     const w = this.weapons[this.activeWeapon];
     const spec = WEAPONS[this.activeWeapon];
@@ -1151,12 +1221,34 @@ export class DeadReignEngine {
       ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.35));
     }
 
-    // Progressive weapon unlocks by wave
+    // Progressive weapon unlocks by wave (2 per wave so full arsenal unlocks quickly)
     const order = this.getWeaponOrder();
+    let unlockedThisWave = 0;
     for (let wi = 2; wi < order.length; wi++) {
-      if (waveNum >= wi && order[wi] && !this.weapons[order[wi]].unlocked) {
+      if (waveNum >= Math.ceil(wi / 2) && order[wi] && !this.weapons[order[wi]].unlocked) {
         this.unlockWeapon(order[wi]);
-        break;
+        unlockedThisWave++;
+        if (unlockedThisWave >= 2) break;
+      }
+    }
+
+    // Spawn an immediate mid-map Weapon Crate on Wave 1 so players can loot another gun right away!
+    if (waveNum === 1 && !this.noBots) {
+      const nextLocked = order.find((id) => !this.weapons[id]?.unlocked);
+      if (nextLocked) {
+        const dropPos = this.findSafeSpawn(this.player.x + 150, this.player.y - 60, 22);
+        this.pickups.push({
+          id: this.nextId++,
+          kind: 'weapon_crate',
+          x: dropPos.x,
+          y: dropPos.y,
+          vx: 0,
+          vy: 0,
+          value: 0,
+          weaponUnlock: nextLocked,
+          life: 60,
+          bobPhase: 0,
+        });
       }
     }
 
@@ -1777,26 +1869,36 @@ export class DeadReignEngine {
     }
 
     if (wave === 1) {
-      return r < 0.72 ? 'scout' : 'shotgunner';
+      if (r < 0.55) return 'scout';
+      if (r < 0.82) return 'shotgunner';
+      return 'riot_shield';
     }
     if (wave === 2) {
-      if (r < 0.35) return 'scout';
-      if (r < 0.62) return 'shotgunner';
-      if (r < 0.82) return 'bomber';
+      if (r < 0.24) return 'scout';
+      if (r < 0.44) return 'shotgunner';
+      if (r < 0.62) return 'riot_shield';
+      if (r < 0.78) return 'medic';
+      if (r < 0.9) return 'bomber';
       return 'sniper';
     }
     if (wave === 3) {
-      if (r < 0.24) return 'scout';
-      if (r < 0.46) return 'shotgunner';
-      if (r < 0.64) return 'bomber';
-      if (r < 0.82) return 'sniper';
+      if (r < 0.16) return 'scout';
+      if (r < 0.3) return 'shotgunner';
+      if (r < 0.44) return 'riot_shield';
+      if (r < 0.58) return 'medic';
+      if (r < 0.74) return 'jetpack';
+      if (r < 0.88) return 'sniper';
       return 'pyro';
     }
-    if (r < 0.25) return 'scout';
-    if (r < 0.48) return 'shotgunner';
-    if (r < 0.68) return 'sniper';
-    if (r < 0.72) return 'pyro';
-    if (r < 0.88) return 'bomber';
+    if (r < 0.14) return 'scout';
+    if (r < 0.26) return 'shotgunner';
+    if (r < 0.38) return 'riot_shield';
+    if (r < 0.5) return 'medic';
+    if (r < 0.64) return 'jetpack';
+    if (r < 0.76) return 'rocket_trooper';
+    if (r < 0.84) return 'sniper';
+    if (r < 0.91) return 'pyro';
+    if (r < 0.96) return 'bomber';
     return 'grenadier';
   }
 
@@ -1838,6 +1940,10 @@ export class DeadReignEngine {
       sniper: { hp: 62, speed: 112, radius: 16, windup: 0.95, xp: 24, score: 100, label: 'Marksman' },
       pyro: { hp: 112, speed: 132, radius: 19, windup: 0.55, xp: 28, score: 120, label: 'Pyro' },
       grenadier: { hp: 102, speed: 108, radius: 19, windup: 0.8, xp: 30, score: 135, label: 'Grenadier' },
+      riot_shield: { hp: 165, speed: 110, radius: 21, windup: 0.55, xp: 32, score: 145, label: 'Riot Shield' },
+      medic: { hp: 92, speed: 136, radius: 17, windup: 0.6, xp: 28, score: 125, label: 'Combat Medic' },
+      jetpack: { hp: 78, speed: 218, radius: 16, windup: 0.42, xp: 30, score: 130, label: 'Jetpack' },
+      rocket_trooper: { hp: 126, speed: 104, radius: 20, windup: 0.92, xp: 36, score: 160, label: 'RPG Heavy' },
       exterminator: { hp: 540, speed: 96, radius: 30, windup: 0.85, xp: 110, score: 500, label: 'Exterminator' },
       feral_shambler: { hp: 64, speed: 142, radius: 17, windup: 0.35, xp: 15, score: 55, label: 'Shambler' },
       feral_runner: { hp: 48, speed: 215, radius: 15, windup: 0.25, xp: 18, score: 70, label: 'Runner' },
@@ -2185,13 +2291,29 @@ export class DeadReignEngine {
               if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 185) {
                 this.damagePlayer(28, 'Commander Slam');
               }
-            } else {
+            } else if (atk === 'shield') {
               soundEngine.playBossSpecial('shield');
               bs.shieldTimer = 4.2;
               this.spawnFloatingText(e.x, e.y - 46, 'AEGIS HEX SHIELD!', '#38bdf8', 1.2);
               for (let k = 0; k < 10; k++) {
                 const a = (Math.PI * 2 * k) / 10;
                 this.spawnEnemyProjectile(e.x, e.y, a, 430, 12, 1.1, '#38bdf8', 'enemy_bullet', 5);
+              }
+            } else if (atk === 'orbital_strike') {
+              soundEngine.playBossSpecial('orbital');
+              this.spawnFloatingText(e.x, e.y - 46, 'ORBITAL ARTILLERY!', '#ef4444', 1.25);
+              for (let k = -2; k <= 2; k++) {
+                const ox = tx + k * 68;
+                const oy = ty + (k % 2 === 0 ? 0 : 48);
+                this.detonateExplosion(ox, oy, 64, 24, false);
+              }
+            } else {
+              // drone_summon
+              soundEngine.playBossSpecial('shield');
+              this.spawnFloatingText(e.x, e.y - 46, 'STRIKE TEAM DROP!', '#38bdf8', 1.2);
+              if (this.enemies.length < 14) {
+                this.spawnEnemy('jetpack');
+                this.spawnEnemy('riot_shield');
               }
             }
           } else {
@@ -2239,6 +2361,26 @@ export class DeadReignEngine {
               for (let k = -2; k <= 2; k++) {
                 this.spawnEnemyProjectile(e.x, e.y, tAng + k * 0.18, 620, 18, 1.2, '#e2e8f0', 'enemy_bullet', 6.5);
               }
+            } else if (atk === 'shockwave_roar') {
+              soundEngine.playBossSpecial('roar');
+              this.spawnFloatingText(e.x, e.y - 46, 'SEISMIC ROAR!', '#bef264', 1.25);
+              this.spawnRing(e.x, e.y, e.radius + 110, '#a3e635');
+              if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < e.radius + 110) {
+                this.damagePlayer(22, 'Seismic Roar');
+              }
+              for (let k = 0; k < 8; k++) {
+                const a = tAng + (Math.PI * 2 * k) / 8;
+                this.spawnEnemyProjectile(e.x, e.y, a, 510, 15, 1.15, '#bef264', 'enemy_bullet', 6);
+              }
+            } else if (atk === 'horde_summon') {
+              soundEngine.playBossSpecial('heal');
+              e.hp = Math.min(e.maxHp, e.hp + Math.round(e.maxHp * 0.08));
+              this.spawnFloatingText(e.x, e.y - 46, 'PLAGUE HORDE SUMMON!', '#4ade80', 1.2);
+              if (this.enemies.length < 14) {
+                this.spawnEnemy('feral_runner');
+                this.spawnEnemy('feral_runner');
+                this.spawnEnemy('feral_brute');
+              }
             } else {
               soundEngine.playBossSpecial('roar');
               bs.rageTimer = 4.8;
@@ -2247,17 +2389,21 @@ export class DeadReignEngine {
               this.spawnFloatingText(e.x, e.y - 46, 'APEX PLAGUE RAGE!', '#bef264', 1.25);
             }
           }
-          bs.abilityCooldown = 2.8;
+          bs.abilityCooldown = 2.6;
         }
       } else {
         bs.abilityCooldown -= dt;
         if (bs.abilityCooldown <= 0) {
           const atk: Enemy['telegraphKind'] =
             e.kind === 'human_commander'
-              ? (['missile', 'laser', 'slam', 'shield'] as const)[Math.floor(Math.random() * 4)]
-              : (['acid_nova', 'leap', 'bone_fan', 'rage'] as const)[Math.floor(Math.random() * 4)];
+              ? (['missile', 'laser', 'slam', 'shield', 'orbital_strike', 'drone_summon'] as const)[
+                  Math.floor(Math.random() * 6)
+                ]
+              : (['acid_nova', 'leap', 'bone_fan', 'rage', 'shockwave_roar', 'horde_summon'] as const)[
+                  Math.floor(Math.random() * 6)
+                ];
           bs.pendingAttack = atk;
-          bs.telegraphTimer = atk === 'shield' || atk === 'rage' ? 0.35 : 0.62;
+          bs.telegraphTimer = atk === 'shield' || atk === 'rage' ? 0.35 : atk === 'orbital_strike' ? 0.85 : 0.62;
           e.telegraphKind = atk;
           e.telegraphX = this.player.x;
           e.telegraphY = this.player.y;
@@ -2368,17 +2514,23 @@ export class DeadReignEngine {
       }
 
       const preferredRange =
-        e.kind === 'sniper'
-          ? 470
+        e.kind === 'sniper' || e.kind === 'rocket_trooper'
+          ? 450
           : e.kind === 'grenadier'
             ? 380
-            : e.kind === 'pyro'
-              ? 150
-              : e.kind === 'shotgunner'
-                ? 210
-                : e.kind === 'exterminator'
-                  ? 290
-                  : 280;
+            : e.kind === 'medic'
+              ? 330
+              : e.kind === 'riot_shield'
+                ? 175
+                : e.kind === 'jetpack'
+                  ? 230
+                  : e.kind === 'pyro'
+                    ? 150
+                    : e.kind === 'shotgunner'
+                      ? 210
+                      : e.kind === 'exterminator'
+                        ? 290
+                        : 280;
 
       const slowFactor = e.slowTimer > 0 ? 0.72 : 1;
 
@@ -2531,6 +2683,53 @@ export class DeadReignEngine {
         targetY: ty,
         blastRadius: 78,
       });
+    } else if (e.kind === 'riot_shield') {
+      soundEngine.playEnemyShot(false);
+      for (let i = -1; i <= 1; i++) {
+        this.spawnEnemyProjectile(muzzleX, muzzleY, e.angle + i * 0.08, 460, 10, 1.1, '#38bdf8', 'enemy_bullet', 5);
+      }
+    } else if (e.kind === 'medic') {
+      soundEngine.playEnemyShot(false);
+      this.spawnEnemyProjectile(muzzleX, muzzleY, e.angle, 500, 11, 1.3, '#4ade80', 'enemy_bullet', 4.5);
+      // Healing pulse for nearby human hunters
+      soundEngine.playBossSpecial('heal');
+      this.spawnRing(e.x, e.y, 130, '#4ade80');
+      for (const ally of this.enemies) {
+        if (Math.hypot(ally.x - e.x, ally.y - e.y) <= 135 && ally.hp < ally.maxHp) {
+          ally.hp = Math.min(ally.maxHp, ally.hp + 24);
+        }
+      }
+    } else if (e.kind === 'jetpack') {
+      soundEngine.playEnemyShot(false);
+      const strafe = Math.random() < 0.5 ? 1 : -1;
+      e.vx += Math.cos(e.angle + (Math.PI / 2) * strafe) * 260;
+      e.vy += Math.sin(e.angle + (Math.PI / 2) * strafe) * 260;
+      this.spawnBurst(e.x, e.y, 6, '#fb923c', 140, 0.22);
+      for (const off of [-0.07, 0.07]) {
+        this.spawnEnemyProjectile(muzzleX, muzzleY, e.angle + off, 580, 11, 1.2, '#38bdf8', 'enemy_bullet', 4.5);
+      }
+    } else if (e.kind === 'rocket_trooper') {
+      soundEngine.playWeapon('rocket_launcher');
+      this.projectiles.push({
+        id: this.nextId++,
+        fromPlayer: false,
+        ownerTeam: this.faction === 'zombie' ? 'human' : 'zombie',
+        x: muzzleX,
+        y: muzzleY,
+        vx: Math.cos(e.angle) * 470,
+        vy: Math.sin(e.angle) * 470,
+        radius: 8,
+        damage: 28,
+        life: 1.5,
+        maxLife: 1.5,
+        pierceLeft: 1,
+        hitEnemyIds: [],
+        color: '#ef4444',
+        trailColor: '#fb923c',
+        kind: 'enemy_rocket',
+        knockback: 260,
+        blastRadius: 92,
+      });
     } else if (e.kind === 'exterminator') {
       soundEngine.playEnemyShot(true);
       for (let i = -3; i <= 3; i++) {
@@ -2611,6 +2810,8 @@ export class DeadReignEngine {
       ) {
         if (proj.kind === 'rocket') {
           this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+        } else if (proj.kind === 'enemy_rocket') {
+          this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 92, proj.damage, false);
         } else if (proj.fromPlayer && proj.kind === 'acid' && Math.random() < 0.4) {
           this.spawnAcidPool(proj.x, proj.y, 32, 12, 2.2);
         }
@@ -2621,6 +2822,8 @@ export class DeadReignEngine {
       if (proj.kind !== 'enemy_flame' && this.collidesWithObstacles(proj.x, proj.y, proj.radius)) {
         if (proj.kind === 'rocket') {
           this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 140, proj.damage, true);
+        } else if (proj.kind === 'enemy_rocket') {
+          this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 92, proj.damage, false);
         } else {
           this.spawnBurst(proj.x, proj.y, 5, proj.color, 130, 0.2);
         }
@@ -2720,7 +2923,11 @@ export class DeadReignEngine {
           Math.hypot(this.player.x - proj.x, this.player.y - proj.y) <
           this.player.radius + proj.radius - 2
         ) {
-          this.damagePlayer(proj.damage);
+          if (proj.kind === 'enemy_rocket') {
+            this.detonateExplosion(proj.x, proj.y, proj.blastRadius ?? 92, proj.damage, false);
+          } else {
+            this.damagePlayer(proj.damage);
+          }
           this.projectiles.splice(i, 1);
           continue;
         }
@@ -2798,6 +3005,14 @@ export class DeadReignEngine {
     if (e.kind === 'human_commander' && getBossState(e.id).shieldTimer > 0) {
       finalAmount = Math.max(1, amount * 0.4);
       soundEngine.playShieldBlock();
+    } else if (e.kind === 'riot_shield' && !isMelee && !heavy) {
+      // Frontal ballistic shield blocks 60% of frontal gunfire
+      const angleFromEnemy = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+      if (Math.abs(this.normalizeAngle(angleFromEnemy - e.angle)) < 1.15) {
+        finalAmount = Math.max(1, amount * 0.4);
+        soundEngine.playShieldBlock();
+        this.spawnBurst(e.x + Math.cos(e.angle) * e.radius, e.y + Math.sin(e.angle) * e.radius, 5, '#38bdf8', 150, 0.18);
+      }
     }
 
     e.hp -= finalAmount;
@@ -2865,6 +3080,10 @@ export class DeadReignEngine {
       e.kind === 'exterminator' ||
       e.kind === 'human_commander' ||
       e.kind === 'mutation_king';
+
+    if (isMajorBoss) {
+      bossTransform.addKills(4);
+    }
 
     this.score += Math.round(e.scoreValue * this.comboMultiplier);
     soundEngine.playHit(true);
@@ -3676,7 +3895,7 @@ export class DeadReignEngine {
       if (e.state !== 'windup') continue;
       const progress = 1 - Math.max(0, e.stateTimer / e.windupDuration);
 
-      if (e.kind === 'sniper') {
+      if (e.kind === 'sniper' || e.kind === 'rocket_trooper') {
         ctx.save();
         ctx.strokeStyle =
           progress > 0.72
@@ -3983,7 +4202,15 @@ export class DeadReignEngine {
                   ? '#9a3412'
                   : e.kind === 'grenadier'
                     ? '#3f6212'
-                    : '#1e3a8a';
+                    : e.kind === 'riot_shield'
+                      ? '#1e293b'
+                      : e.kind === 'medic'
+                        ? '#e2e8f0'
+                        : e.kind === 'jetpack'
+                          ? '#0369a1'
+                          : e.kind === 'rocket_trooper'
+                            ? '#4d7c0f'
+                            : '#1e3a8a';
 
         this.drawArticulatedHuman(ctx, {
           x: e.x,
@@ -4586,7 +4813,7 @@ export class DeadReignEngine {
         ctx.strokeStyle = '#713f12';
         ctx.lineWidth = 2;
         ctx.stroke();
-      } else if (proj.kind === 'rocket') {
+      } else if (proj.kind === 'rocket' || proj.kind === 'enemy_rocket') {
         const ang = Math.atan2(proj.vy, proj.vx);
         ctx.translate(proj.x, proj.y);
         ctx.rotate(ang);

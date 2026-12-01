@@ -188,6 +188,44 @@ export function drawBossSpecialTelegraph(
     ctx.arc(e.x, e.y, 380, ang - 0.42, ang + 0.42);
     ctx.closePath();
     ctx.fill();
+  } else if (bs.pendingAttack === 'orbital_strike') {
+    for (let k = -2; k <= 2; k++) {
+      const ox = tx + k * 68;
+      const oy = ty + (k % 2 === 0 ? 0 : 48);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (bs.pendingAttack === 'drone_summon') {
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(e.x + side * 85, e.y, 32, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (bs.pendingAttack === 'shockwave_roar') {
+    ctx.strokeStyle = 'rgba(163, 230, 53, 0.9)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius + 95, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (bs.pendingAttack === 'horde_summon') {
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI * 2) / 3;
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+      ctx.fillStyle = 'rgba(22, 163, 74, 0.16)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(e.x + Math.cos(a) * 85, e.y + Math.sin(a) * 85, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }

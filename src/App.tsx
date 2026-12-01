@@ -268,7 +268,11 @@ export default function App() {
         e.code === 'Digit2' ||
         e.code === 'Digit3' ||
         e.code === 'Digit4' ||
-        e.code === 'Digit5'
+        e.code === 'Digit5' ||
+        e.code === 'Digit6' ||
+        e.code === 'Digit7' ||
+        e.code === 'Digit8' ||
+        e.code === 'Digit9'
       ) {
         const slotIdx = Number(e.code.replace('Digit', '')) - 1;
         const target = hudRef.current.weapons[slotIdx];
@@ -290,6 +294,8 @@ export default function App() {
         engine.triggerBossUlt();
       } else if (e.code === 'KeyH') {
         engine.triggerBossSpecial2();
+      } else if (e.code === 'KeyJ') {
+        engine.triggerBossSpecial3();
       }
     };
 
@@ -420,12 +426,14 @@ export default function App() {
             faction={selectedFaction}
             humanClass={selectedHumanClass}
             mapId={selectedMapId}
+            coins={coins}
             onSelectFaction={setSelectedFaction}
             onSelectHumanClass={setSelectedHumanClass}
             onSelectMap={setSelectedMapId}
             onStartSolo={handleStartSolo}
             onOpenMultiplayer={() => setShowMultiplayerModal(true)}
             onOpenAchievements={() => setShowAchievementsModal(true)}
+            onOpenShop={() => setShowShopModal(true)}
             unlockedBadges={unlockedBadgesCount}
             totalBadges={hud.achievements.length}
             lifetimeKills={hud.lifetimeKills}
@@ -440,9 +448,11 @@ export default function App() {
           hud={hud}
           muted={muted}
           showTouchControls={showTouchControls}
+          coins={coins}
           onToggleMute={handleToggleMute}
           onToggleTouchControls={() => setShowTouchControls((prev) => !prev)}
           onPause={() => engineRef.current?.setPhase('PAUSED')}
+          onOpenShop={() => setShowShopModal(true)}
           onOpenMutationTree={() => engineRef.current?.setPhase('MUTATION_TREE')}
           onOpenAchievements={() => setShowAchievementsModal(true)}
           onQuickPing={() =>
@@ -456,7 +466,7 @@ export default function App() {
 
       {hud.phase === 'PLAYING' && showTouchControls && (
         <>
-<QuickWeaponBar
+          <QuickWeaponBar
             activeWeapon={hud.activeWeapon}
             weapons={hud.weapons}
             onSelectWeapon={handleSelectWeapon}
@@ -469,17 +479,11 @@ export default function App() {
             onReload={() => engineRef.current?.triggerReload()}
             onBossUlt={() => engineRef.current?.triggerBossUlt()}
             onBossSpecial2={() => engineRef.current?.triggerBossSpecial2()}
+            onBossSpecial3={() => engineRef.current?.triggerBossSpecial3()}
           />
         </>
       )}
 
-      <button
-        type="button"
-        onClick={() => setShowShopModal(true)}
-        className="fixed top-1.5 right-14 z-40 h-9 rounded-lg border border-amber-400/60 bg-[#0b100d]/90 px-2.5 text-xs font-bold text-amber-300 shadow-lg cursor-pointer flex items-center gap-1"
-      >
-        🪙 {coins} Shop
-      </button>
       {showShopModal && <ShopModal onClose={() => setShowShopModal(false)} />}
       {hud.phase === 'MUTATION_TREE' && (
         <MutationTreeModal

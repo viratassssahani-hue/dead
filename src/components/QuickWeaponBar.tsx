@@ -69,8 +69,8 @@ export const QuickWeaponBar: React.FC<QuickWeaponBarProps> = ({
   };
 
   const accent = isMelee
-    ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
-    : 'bg-rose-500/95 border-rose-200 text-white';
+    ? 'border-emerald-400/75 shadow-emerald-950/50'
+    : 'border-rose-400/75 shadow-rose-950/50';
 
   const stop = (e: React.PointerEvent, fn: () => void) => {
     e.preventDefault();
@@ -81,29 +81,37 @@ export const QuickWeaponBar: React.FC<QuickWeaponBarProps> = ({
   return (
     <div className="pointer-events-none fixed bottom-1.5 inset-x-0 z-30 flex justify-center px-2">
       <div
-        className={`pointer-events-auto flex items-stretch h-10 overflow-hidden rounded-xl border-2 shadow-lg select-none ${accent}`}
+        className={`pointer-events-auto flex items-stretch h-10 overflow-hidden rounded-xl border bg-[#090d0b]/92 shadow-xl select-none ${accent}`}
       >
         <button
           type="button"
           onPointerDown={(e) => stop(e, switchMode)}
           aria-label="Switch melee or gun"
-          className="flex items-center gap-1 px-2 bg-black/35 active:bg-black/55 cursor-pointer text-white"
+          className={`flex items-center gap-1 px-2.5 border-r border-white/10 cursor-pointer transition-colors ${
+            isMelee
+              ? 'bg-emerald-500/20 text-emerald-200 active:bg-emerald-500/35'
+              : 'bg-rose-500/20 text-rose-200 active:bg-rose-500/35'
+          }`}
         >
-          <span className={`text-sm ${isMelee ? '' : 'opacity-45'}`}>⚔️</span>
-          <span className="text-[9px] opacity-70">⇄</span>
-          <span className={`text-sm ${isMelee ? 'opacity-45' : ''}`}>🔫</span>
+          <span className={`text-sm ${isMelee ? 'opacity-100' : 'opacity-40'}`}>⚔️</span>
+          <span className="text-[9px] text-slate-400">⇄</span>
+          <span className={`text-sm ${isMelee ? 'opacity-40' : 'opacity-100'}`}>🔫</span>
         </button>
 
         <button
           type="button"
           onPointerDown={(e) => stop(e, cycleWeapon)}
           aria-label="Next weapon"
-          className="flex flex-col items-start justify-center px-2.5 py-0.5 text-left leading-tight active:brightness-90 cursor-pointer"
+          className="flex flex-col items-start justify-center px-3 py-0.5 text-left leading-tight active:bg-white/10 cursor-pointer min-w-[116px]"
         >
-          <span className="text-[9px] font-black uppercase tracking-wider opacity-85">
-            {isMelee ? 'MELEE' : 'GUN'} {list.length > 0 ? `${idx + 1}/${list.length}` : ''}
+          <span
+            className={`text-[9px] font-black uppercase tracking-wider font-mono-num ${
+              isMelee ? 'text-emerald-300' : 'text-rose-300'
+            }`}
+          >
+            {isMelee ? 'MELEE' : 'GUN'} {list.length > 0 ? `${idx + 1}/${list.length}` : ''} ↻
           </span>
-          <span className="text-xs font-extrabold truncate max-w-[125px]">
+          <span className="text-xs font-extrabold text-slate-100 truncate max-w-[135px] font-mono-num">
             {current
               ? `${WEAPONS[current.id]?.shortName || current.id}${
                   isMelee ? '' : ` · ${current.reloading ? 'RLD' : current.ammo}`

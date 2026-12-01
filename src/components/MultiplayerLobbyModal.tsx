@@ -282,12 +282,12 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                 }`}
               >
                 <div className="font-display text-xl font-bold tracking-wide">Team Human</div>
-                <div className="text-[11px] text-slate-400">4 Classes &amp; Firearms</div>
+                <div className="text-[11px] text-slate-400">6 Classes &amp; Firearms</div>
               </button>
             </div>
 
             {initialFaction === 'human' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                 {HUMAN_CLASS_LIST.map((cls) => (
                   <button
                     key={cls.id}

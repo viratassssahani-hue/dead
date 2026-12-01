@@ -6,9 +6,11 @@ interface GameHUDProps {
   hud: HUDStateSnapshot;
   muted: boolean;
   showTouchControls: boolean;
+  coins: number;
   onToggleMute: () => void;
   onToggleTouchControls: () => void;
   onPause: () => void;
+  onOpenShop: () => void;
   onOpenMutationTree: () => void;
   onOpenAchievements: () => void;
   onQuickPing: () => void;
@@ -19,9 +21,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   hud,
   muted,
   showTouchControls,
+  coins,
   onToggleMute,
   onToggleTouchControls,
   onPause,
+  onOpenShop,
   onOpenMutationTree,
   onOpenAchievements,
   onQuickPing,
@@ -49,40 +53,42 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-40 flex flex-col justify-between p-1.5 sm:p-2">
+    <div className="pointer-events-none absolute inset-0 z-40 flex flex-col justify-between p-1.5 sm:p-2.5">
       {/* Top Perimeter */}
-      <div className="flex items-start justify-between gap-1.5">
-        {/* Top-Left: Compact HP on top + small Level + Mutation/Class */}
-        <div className="flex flex-col gap-1 w-[145px] sm:w-[170px]">
-          <div className="bg-[#0b100d]/85 border border-slate-700/60 rounded-md px-2 py-1">
-            <div className="flex items-center justify-between text-[10px] leading-tight mb-0.5">
+      <div className="flex items-start justify-between gap-2">
+        {/* Top-Left: Crisp Tactical Vitals + Mutation/Class */}
+        <div className="flex flex-col gap-1 w-[148px] sm:w-[176px]">
+          <div className="bg-[#090d0b]/90 border border-white/12 rounded-lg px-2.5 py-1.5 shadow-md">
+            <div className="flex items-center justify-between text-[10px] leading-tight mb-1">
               <span
-                className={`font-semibold ${
-                  isZombie ? 'text-emerald-300' : 'text-sky-300'
+                className={`font-bold tracking-wider ${
+                  isZombie ? 'text-emerald-400' : 'text-sky-400'
                 }`}
               >
                 HP
               </span>
-              <span className="font-mono-num text-slate-200 font-bold">
+              <span className="font-mono-num text-slate-100 font-bold">
                 {hud.hp}/{hud.maxHp}
               </span>
             </div>
-            <div className="h-2 w-full bg-slate-900 rounded-sm overflow-hidden border border-slate-800">
+            <div className="h-2 w-full bg-slate-950 rounded-sm overflow-hidden border border-white/10">
               <div
                 className={`h-full transition-[width] duration-150 ${
-                  isZombie ? 'bg-emerald-500' : 'bg-sky-400'
+                  isZombie
+                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-400'
+                    : 'bg-gradient-to-r from-sky-600 to-sky-400'
                 }`}
                 style={{ width: `${hpPct}%` }}
               />
             </div>
 
-            <div className="flex items-center justify-between text-[9px] leading-tight mt-1 mb-0.5 text-slate-400">
-              <span className="font-semibold text-slate-200">Lv.{hud.level}</span>
+            <div className="flex items-center justify-between text-[9px] leading-tight mt-1.5 mb-0.5 text-slate-400">
+              <span className="font-bold text-slate-200">LV.{hud.level}</span>
               <span className="font-mono-num">
                 {hud.xp}/{hud.xpToNext}
               </span>
             </div>
-            <div className="h-1 w-full bg-slate-900 rounded-sm overflow-hidden">
+            <div className="h-1 w-full bg-slate-950 rounded-sm overflow-hidden">
               <div
                 className="h-full bg-amber-400 transition-[width] duration-150"
                 style={{ width: `${xpPct}%` }}
@@ -94,20 +100,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               type="button"
               onClick={onOpenMutationTree}
-              className={`pointer-events-auto px-2 py-1 rounded-md border text-left flex items-center justify-between gap-1 text-[10px] transition-colors cursor-pointer ${
+              className={`pointer-events-auto px-2.5 py-1 rounded-lg border text-left flex items-center justify-between gap-1 text-[10px] transition-colors cursor-pointer ${
                 hud.mutationPoints > 0
-                  ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
-                  : 'bg-[#0b100d]/80 border-slate-700/60 text-slate-300'
+                  ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                  : 'bg-[#090d0b]/85 border-white/12 text-slate-300 hover:border-white/25'
               }`}
             >
               <span className="font-semibold truncate">Mutations</span>
               <span className="font-mono-num font-bold whitespace-nowrap">
-                {hud.mutationPoints > 0 ? `+${hud.mutationPoints}` : 'View'}
+                {hud.mutationPoints > 0 ? `+${hud.mutationPoints} PT` : 'Tree'}
               </span>
             </button>
           ) : (
-            <div className="bg-[#0b100d]/80 border border-sky-500/35 rounded-md px-2 py-0.5 flex items-center justify-between text-[10px] text-sky-200 font-mono-num">
-              <span className="font-semibold uppercase truncate">{hud.humanClass}</span>
+            <div className="bg-[#090d0b]/85 border border-sky-500/35 rounded-lg px-2.5 py-1 flex items-center justify-between text-[10px] text-sky-200 font-mono-num">
+              <span className="font-bold uppercase truncate">{hud.humanClass}</span>
               <span>+{Math.round((hud.level - 1) * 9)}%</span>
             </div>
           )}
@@ -115,8 +121,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Top-Center: Compact Single-Line Wave + Streak */}
         <div className="flex flex-col items-center gap-1">
-          <div className="bg-[#0b100d]/85 border border-slate-700/60 rounded-md px-2.5 py-1 flex items-center gap-2 text-[10px] sm:text-xs whitespace-nowrap">
-            <span className="font-display font-bold text-slate-100">
+          <div className="bg-[#090d0b]/90 border border-white/12 rounded-lg px-3 py-1 flex items-center gap-2 text-[10px] sm:text-xs whitespace-nowrap shadow-md">
+            <span className="font-display font-bold tracking-wide text-slate-100">
               {hud.noBots ? 'PvP' : `W${hud.wave}`}
             </span>
             <span className="text-slate-600">·</span>
@@ -146,13 +152,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   {isZombie ? 'H' : 'U'}
                 </span>
                 <span className="text-slate-600">·</span>
-                <span className="font-mono-num text-slate-300">{hud.kills}K</span>
+                <span className="font-mono-num text-slate-200 font-semibold">{hud.kills}K</span>
               </>
             )}
           </div>
 
           {hud.comboCount >= 2 && (
-            <div className="bg-[#0b100d]/90 border border-amber-400/60 rounded-md px-2 py-0.5 min-w-[120px]">
+            <div className="bg-[#090d0b]/92 border border-amber-400/55 rounded-lg px-2.5 py-0.5 min-w-[124px]">
               <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num">
                 <span className="font-bold text-amber-300">{hud.comboCount}x</span>
                 <span className="font-bold text-emerald-300">
@@ -169,25 +175,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
 
           {hud.frenzyTimer > 0 && (
-            <div className="text-[10px] font-semibold text-orange-300 bg-[#0b100d]/85 border border-orange-500/40 rounded px-2 py-0.5 font-mono-num">
+            <div className="text-[10px] font-semibold text-orange-300 bg-[#090d0b]/90 border border-orange-500/45 rounded px-2 py-0.5 font-mono-num">
               Feast {hud.frenzyTimer.toFixed(1)}s
             </div>
           )}
         </div>
 
-        {/* Top-Right: Single Merged Pause / Menu Button */}
+        {/* Top-Right: Shop + Merged Pause / Menu Controls */}
         <div className="relative flex flex-col items-end">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Menu"
-            className="pointer-events-auto h-9 w-9 rounded-lg bg-[#0b100d]/90 border border-slate-700/70 text-base flex items-center justify-center text-slate-100 hover:border-slate-400 cursor-pointer"
-          >
-            ⏸️
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenShop}
+              className="pointer-events-auto h-9 px-2.5 rounded-lg border border-amber-400/55 bg-[#090d0b]/90 text-xs font-bold text-amber-300 hover:border-amber-300 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-md font-mono-num"
+            >
+              <span>🪙</span>
+              <span>{coins}</span>
+              <span className="hidden sm:inline text-amber-100/90">Shop</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Menu"
+              className="pointer-events-auto h-9 w-9 rounded-lg bg-[#090d0b]/90 border border-white/15 text-base flex items-center justify-center text-slate-100 hover:border-white/35 cursor-pointer shadow-md"
+            >
+              ⏸
+            </button>
+          </div>
 
           {menuOpen && (
-            <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#0b100d]/95 border border-slate-700/80 rounded-lg p-1.5 min-w-[130px] shadow-xl">
+            <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#090d0b]/95 border border-white/15 rounded-lg p-1.5 min-w-[140px] shadow-2xl">
               <button
                 type="button"
                 onClick={() => {
@@ -282,7 +300,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* Bottom-Center: Single Merged Weapon Box (Tap to Switch, ▲ for List) */}
       <div className={`flex flex-col items-center gap-1 pb-0.5 ${showTouchControls ? 'hidden' : ''}`}>
         {weaponPickerOpen && (
-          <div className="pointer-events-auto flex items-center gap-1 bg-[#0b100d]/95 border border-slate-700/80 rounded-lg p-1 shadow-xl">
+          <div className="pointer-events-auto flex flex-wrap justify-center max-w-md items-center gap-1 bg-[#090d0b]/95 border border-white/15 rounded-lg p-1.5 shadow-2xl">
             {hud.weapons.map((ws) => {
               const spec = WEAPONS[ws.id];
               if (!spec || !ws.unlocked) return null;

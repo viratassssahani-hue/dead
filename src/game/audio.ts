@@ -167,7 +167,7 @@ class SoundEngine {
   }
 
   public playBossSpecial(
-    kind: 'slam' | 'nova' | 'missile' | 'shield' | 'laser' | 'roar'
+    kind: 'slam' | 'nova' | 'missile' | 'shield' | 'laser' | 'roar' | 'heal' | 'orbital'
   ): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -200,6 +200,14 @@ class SoundEngine {
       case 'roar':
         this.tone(ctx, now, 'sawtooth', 130, 58, 0.42, 0.2);
         this.tone(ctx, now + 0.06, 'triangle', 260, 95, 0.36, 0.14);
+        return;
+      case 'heal':
+        this.tone(ctx, now, 'sine', 520, 780, 0.16, 0.12);
+        this.tone(ctx, now + 0.08, 'triangle', 680, 980, 0.18, 0.1);
+        return;
+      case 'orbital':
+        this.tone(ctx, now, 'sawtooth', 880, 120, 0.34, 0.2);
+        this.noiseBurst(ctx, now + 0.06, 0.3, 620, 0.22);
         return;
     }
   }

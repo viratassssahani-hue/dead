@@ -1,7 +1,8 @@
-export const BOSS_CHARGE_MAX = 100;
+export const BOSS_CHARGE_MAX = 40;
 export const BOSS_DURATION_SEC = 60;
 export const BOSS_SPECIAL1_MAX = 3.5;
-export const BOSS_SPECIAL2_MAX = 6.5;
+export const BOSS_SPECIAL2_MAX = 6.0;
+export const BOSS_SPECIAL3_MAX = 8.0;
 
 type Listener = () => void;
 
@@ -11,6 +12,7 @@ class BossTransformManager {
   activeFaction: 'zombie' | 'human' | null = null;
   specialCooldown = 0;
   special2Cooldown = 0;
+  special3Cooldown = 0;
   shieldTimer = 0;
   rageTimer = 0;
   private listeners = new Set<Listener>();
@@ -46,6 +48,7 @@ class BossTransformManager {
     this.activeFaction = faction;
     this.specialCooldown = 0;
     this.special2Cooldown = 0;
+    this.special3Cooldown = 0;
     this.shieldTimer = faction === 'human' ? 5 : 0;
     this.rageTimer = faction === 'zombie' ? 5 : 0;
     this.emit();
@@ -58,6 +61,7 @@ class BossTransformManager {
     this.activeFaction = null;
     this.specialCooldown = 0;
     this.special2Cooldown = 0;
+    this.special3Cooldown = 0;
     this.shieldTimer = 0;
     this.rageTimer = 0;
     this.emit();
@@ -73,10 +77,16 @@ class BossTransformManager {
     this.emit();
   }
 
+  triggerSpecial3(): void {
+    this.special3Cooldown = BOSS_SPECIAL3_MAX;
+    this.emit();
+  }
+
   tick(dt: number): void {
     let changed = false;
     const prevS1 = Math.ceil(this.specialCooldown * 4);
     const prevS2 = Math.ceil(this.special2Cooldown * 4);
+    const prevS3 = Math.ceil(this.special3Cooldown * 4);
 
     if (this.specialCooldown > 0) {
       this.specialCooldown = Math.max(0, this.specialCooldown - dt);
@@ -85,6 +95,10 @@ class BossTransformManager {
     if (this.special2Cooldown > 0) {
       this.special2Cooldown = Math.max(0, this.special2Cooldown - dt);
       if (Math.ceil(this.special2Cooldown * 4) !== prevS2) changed = true;
+    }
+    if (this.special3Cooldown > 0) {
+      this.special3Cooldown = Math.max(0, this.special3Cooldown - dt);
+      if (Math.ceil(this.special3Cooldown * 4) !== prevS3) changed = true;
     }
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - dt);
@@ -99,6 +113,7 @@ class BossTransformManager {
         this.activeFaction = null;
         this.specialCooldown = 0;
         this.special2Cooldown = 0;
+        this.special3Cooldown = 0;
         this.shieldTimer = 0;
         this.rageTimer = 0;
         changed = true;
@@ -120,6 +135,8 @@ class BossTransformManager {
       specialMax: BOSS_SPECIAL1_MAX,
       special2Cooldown: this.special2Cooldown,
       special2Max: BOSS_SPECIAL2_MAX,
+      special3Cooldown: this.special3Cooldown,
+      special3Max: BOSS_SPECIAL3_MAX,
       shieldTimer: this.shieldTimer,
       rageTimer: this.rageTimer,
     };
@@ -323,6 +340,62 @@ export function drawHumanVariantGear(
     ctx.fillStyle = '#dc2626';
     ctx.beginPath();
     ctx.arc(-2, -3, radius * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'riot_shield') {
+    // Heavy steel + glowing cyan front riot shield + visor bar
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(radius * 0.65, -radius * 1.05, 8, radius * 2.1, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(radius * 0.72, -6, 3, 12);
+  } else if (kind === 'medic') {
+    // White trauma pack on back with bright crimson medical cross
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-radius - 5, -9, 9, 18, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-radius - 2.5, -5, 4, 10);
+    ctx.fillRect(-radius - 5, -2, 9, 4);
+  } else if (kind === 'jetpack') {
+    // Twin rear thruster pods with pulsing exhaust flames
+    const jetFlicker = 5 + Math.sin(performance.now() * 0.04) * 3;
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-radius - 6, -10, 8, 7);
+    ctx.strokeRect(-radius - 6, -10, 8, 7);
+    ctx.fillRect(-radius - 6, 3, 8, 7);
+    ctx.strokeRect(-radius - 6, 3, 8, 7);
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(-radius - 6, -9);
+    ctx.lineTo(-radius - 7 - jetFlicker, -6.5);
+    ctx.lineTo(-radius - 6, -4);
+    ctx.moveTo(-radius - 6, 4);
+    ctx.lineTo(-radius - 7 - jetFlicker, 6.5);
+    ctx.lineTo(-radius - 6, 9);
+    ctx.fill();
+  } else if (kind === 'rocket_trooper') {
+    // Olive demolition vest + shoulder-mounted RPG launcher tube
+    ctx.fillStyle = '#3f6212';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(-radius * 0.4, radius * 0.55, 28, 8);
+    ctx.strokeRect(-radius * 0.4, radius * 0.55, 28, 8);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.moveTo(22, radius * 0.52);
+    ctx.lineTo(31, radius * 0.55 + 4);
+    ctx.lineTo(22, radius * 0.55 + 10);
+    ctx.closePath();
     ctx.fill();
   } else if (kind === 'exterminator') {
     // Heavy crimson exo-frame + twin shoulder vents
