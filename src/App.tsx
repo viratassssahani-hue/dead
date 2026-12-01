@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AchievementsModal } from './components/AchievementsModal';
 import { GameHUD } from './components/GameHUD';
 import { MobileControls } from './components/MobileControls';
+import { QuickWeaponBar } from './components/QuickWeaponBar';
 import { MultiplayerLobbyModal } from './components/MultiplayerLobbyModal';
 import { MutationTreeModal } from './components/MutationTreeModal';
 import { GameOverModal, PauseModal } from './components/PauseAndGameOverModal';
@@ -450,7 +451,12 @@ export default function App() {
       )}
 
       {hud.phase === 'PLAYING' && showTouchControls && (
-        <MobileControls
+        <QuickWeaponBar
+            activeWeapon={hud.activeWeapon}
+            weapons={hud.weapons}
+            onSelectWeapon={handleSelectWeapon}
+          />
+          <MobileControls
           dashCooldownRatio={hud.dashCooldownRatio}
           onMoveVector={(x, y) => engineRef.current?.setMoveVector(x, y)}
           onAimStick={(x, y, active) => engineRef.current?.setAimStick(x, y, active)}

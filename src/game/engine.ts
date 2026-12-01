@@ -650,6 +650,11 @@ export class DeadReignEngine {
       this.comboTimer = 6.5;
       this.comboMultiplier = Math.min(3.5, 1 + Math.floor(this.comboCount / 3) * 0.25);
       this.grantXp(45, true);
+      // MP_20_KILL_WIN
+      if (this.isMultiplayer && this.kills >= 20) {
+        this.spawnFloatingText(this.player.x, this.player.y - 60, "🏆 20 KILLS! TEAM VICTORY!", "#fbbf24", 1.5);
+        this.phase = "GAME_OVER";
+      }
       soundEngine.playHit(true);
       this.spawnFloatingText(
         this.player.x,
@@ -1877,6 +1882,89 @@ export class DeadReignEngine {
           e.hp -= 28 * dt;
         } else if (this.faction === 'human' && d < 165) {
           e.hp -= 24 * dt;
+        }
+      }
+    }
+    // BOSS_MULTI_ATTACK
+    for (const e of this.enemies) {
+      if ((e.kind as string) === "human_commander" || (e.kind as string) === "mutation_king") {
+        const bs = getBossState(e.id);
+        bs.abilityCooldown -= dt;
+        if (bs.abilityCooldown <= 0) {
+          bs.abilityCooldown = 3.2;
+          const atkType = Math.floor(Math.random() * 4);
+          const ang = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+          if ((e.kind as string) === "human_commander") {
+            if (atkType === 0) {
+              // 1. Missile Barrage (5-way spread)
+              this.spawnFloatingText(e.x, e.y - 44, "MISSILE BARRAGE!", "#f97316", 1.15);
+              for (let k = -2; k <= 2; k++) {
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: e.x, y: e.y,
+                  vx: Math.cos(ang + k * 0.22) * 520,
+                  vy: Math.sin(ang + k * 0.22) * 520,
+                  damage: 18, radius: 7, life: 1.4, fromPlayer: false,
+                  color: "#f97316", kind: "bullet", knockback: 25
+                });
+              }
+            } else if (atkType === 1) {
+              // 2. Laser Sweep
+              this.spawnFloatingText(e.x, e.y - 44, "LASER SWEEP!", "#38bdf8", 1.15);
+              for (let k = -3; k <= 3; k++) {
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: e.x, y: e.y,
+                  vx: Math.cos(ang + k * 0.1) * 760,
+                  vy: Math.sin(ang + k * 0.1) * 760,
+                  damage: 14, radius: 5, life: 1.0, fromPlayer: false,
+                  color: "#38bdf8", kind: "bullet", knockback: 10
+                });
+              }
+            } else if (atkType === 2) {
+              // 3. Shockwave Dash
+              this.spawnFloatingText(e.x, e.y - 44, "SHOCKWAVE DASH!", "#ef4444", 1.15);
+              e.x += Math.cos(ang) * 110;
+              e.y += Math.sin(ang) * 110;
+              this.spawnRing(e.x, e.y, 130, "#ef4444");
+            } else {
+              // 4. Hex Shield Mode
+              bs.shieldTimer = 4.0;
+              this.spawnFloatingText(e.x, e.y - 44, "HEX SHIELD!", "#38bdf8", 1.15);
+            }
+          } else {
+            if (atkType === 0) {
+              // 1. Acid Spore Ring (8-way)
+              this.spawnFloatingText(e.x, e.y - 44, "ACID SPORES!", "#4ade80", 1.15);
+              for (let k = 0; k < 8; k++) {
+                const a = (Math.PI * 2 * k) / 8;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: e.x, y: e.y,
+                  vx: Math.cos(a) * 420, vy: Math.sin(a) * 420,
+                  damage: 16, radius: 8, life: 1.3, fromPlayer: false,
+                  color: "#4ade80", kind: "bullet", knockback: 15
+                });
+              }
+            } else if (atkType === 1) {
+              // 2. Bone Charge
+              this.spawnFloatingText(e.x, e.y - 44, "BONE CHARGE!", "#a3e635", 1.15);
+              e.x += Math.cos(ang) * 125;
+              e.y += Math.sin(ang) * 125;
+            } else if (atkType === 2) {
+              // 3. Toxic Slam
+              this.spawnFloatingText(e.x, e.y - 44, "TOXIC SLAM!", "#22c55e", 1.15);
+              this.spawnRing(e.x, e.y, 160, "#4ade80");
+              if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 165) {
+                this.damagePlayer(24, "Mutation King", undefined, "Toxic Slam");
+              }
+            } else {
+              // 4. Rage Cloud
+              bs.rageTimer = 4.0;
+              bs.cloudTimer = 4.0;
+              this.spawnFloatingText(e.x, e.y - 44, "RAGE CLOUD!", "#bef264", 1.15);
+            }
+          }
         }
       }
     }

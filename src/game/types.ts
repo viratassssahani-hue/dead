@@ -13,7 +13,10 @@ export type MapId =
   | 'quarantine_street'
   | 'bio_lab'
   | 'metro_depot'
-  | 'rooftop_helipad';
+  | 'rooftop_helipad'
+  | 'ancient_ruins'
+  | 'bio_reactor'
+  | 'cyber_vault';
 
 export interface MapSpec {
   id: MapId;

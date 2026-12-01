@@ -103,7 +103,20 @@ export function drawHumanCommander(
   ctx.fill();
   ctx.stroke();
 
-  // Heavy Assault Rifle
+  // Dual Shoulder Missile Pods
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-radius * 0.35, side * radius * 0.95 - 7, 18, 14);
+    ctx.strokeRect(-radius * 0.35, side * radius * 0.95 - 7, 18, 14);
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.arc(-radius * 0.2, side * radius * 0.95 - 3, 2.5, 0, Math.PI * 2);
+    ctx.arc(-radius * 0.2, side * radius * 0.95 + 3, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Heavy Plasma Railgun
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(radius * 0.25, 2, radius * 1.15, 9);
   ctx.fillStyle = '#475569';
