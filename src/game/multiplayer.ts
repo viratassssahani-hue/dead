@@ -1,3 +1,4 @@
+import { p2pTransport } from './p2p';
 import { Faction, HumanClassId, KillFeedItem, MapId } from './types';
 
 const FIREBASE_DB_URL = 'https://dead-man-be2fa-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -130,7 +131,105 @@ class MultiplayerClient {
       this.playerId = `P_${genId(6)}`;
     }
     this.emit({ type: 'connected', playerId: this.playerId });
-    this.emit({ type: 'p2p_peers_changed', count: 0 });
+    this.emit({ type: 'p2p_peers_changed', count: p2pTransport.getOpenPeerCount() });
+    if (!(this as any)._p2pBound) {
+      (this as any)._p2pBound = true;
+      p2pTransport.onPeerCountChange((count) => {
+        this.emit({ type: 'p2p_peers_changed', count });
+        if (count > 0 && !this.room && this.playerId) {
+          // Auto-create local offline room when paired with no internet
+          const localRoom: RoomStateInfo = {
+            code: 'OFFLINE',
+            isPublic: false,
+            hostId: this.playerId,
+            started: false,
+            mapId: 'quarantine_yard',
+            noBots: false,
+            wave: 1,
+            zombieScore: 0,
+            humanScore: 0,
+            players: [
+              {
+                id: this.playerId,
+                name: 'Player 1',
+                team: 'zombie',
+                humanClass: 'trooper',
+                x: 400,
+                y: 400,
+                angle: 0,
+                hp: 100,
+                maxHp: 100,
+                weapon: 'bone_cleaver',
+                kills: 0,
+                score: 0,
+                level: 1,
+                alive: true,
+              },
+            ],
+          };
+          this.room = localRoom;
+          this.emit({ type: 'joined_room', playerId: this.playerId, room: localRoom });
+          p2pTransport.broadcastDirect({ type: 'offline_hello', player: localRoom.players[0] });
+        }
+      });
+
+      p2pTransport.onMessage(({ fromId, payload }) => {
+        if (!this.playerId) return;
+        const msg = payload || {};
+        if (msg.type === 'offline_hello' && msg.player && this.room) {
+          const peer = msg.player as RoomMemberInfo;
+          if (!this.room.players.some((p) => p.id === peer.id)) {
+            this.room.players.push(peer);
+            this.emit({ type: 'room_update', room: { ...this.room, players: [...this.room.players] } });
+            p2pTransport.broadcastDirect({ type: 'offline_hello', player: this.room.players[0] });
+          }
+        } else if (msg.type === 'offline_start' && this.room) {
+          this.room.started = true;
+          this.emit({ type: 'match_started', room: { ...this.room } });
+        } else if (msg.type === 'player_state') {
+          this.emit({
+            type: 'peer_state',
+            playerId: String(msg.playerId || fromId),
+            x: Number(msg.x) || 0,
+            y: Number(msg.y) || 0,
+            angle: Number(msg.angle) || 0,
+            hp: Number(msg.hp) || 100,
+            maxHp: Number(msg.maxHp) || 100,
+            weapon: String(msg.weapon || 'bone_cleaver'),
+            team: (msg.team as Faction) || 'human',
+            humanClass: String(msg.humanClass || 'trooper'),
+            level: Number(msg.level) || 1,
+            kills: Number(msg.kills) || 0,
+            alive: msg.alive !== false,
+          });
+        } else if (msg.type === 'player_attack') {
+          this.emit({
+            type: 'peer_attack',
+            playerId: String(msg.playerId || fromId),
+            team: (msg.team as Faction) || 'human',
+            x: Number(msg.x) || 0,
+            y: Number(msg.y) || 0,
+            angle: Number(msg.angle) || 0,
+            weapon: String(msg.weapon || 'bone_cleaver'),
+          });
+        } else if (msg.type === 'pvp_hit' && msg.targetId === this.playerId) {
+          this.emit({
+            type: 'take_pvp_damage',
+            damage: Number(msg.damage) || 10,
+            fromId: String(msg.fromId || fromId),
+            fromName: String(msg.fromName || 'Enemy'),
+            weapon: String(msg.weapon || 'rifle'),
+          });
+        } else if (msg.type === 'pvp_kill' && msg.killerId === this.playerId) {
+          this.emit({
+            type: 'pvp_kill_credit',
+            victimId: String(msg.victimId || fromId),
+            victimName: String(msg.victimName || 'Player'),
+            weapon: String(msg.weapon || 'rifle'),
+          });
+        }
+      });
+    }
   }
 
   public subscribe(fn: (event: MultiplayerEvent) => void): () => void {
@@ -262,6 +361,10 @@ class MultiplayerClient {
 
   public send(payload: Record<string, unknown>): void {
     if (!this.room || !this.playerId) return;
+    if (p2pTransport.getOpenPeerCount() > 0) {
+      p2pTransport.broadcastDirect({ ...payload, playerId: this.playerId });
+      if (this.room.code === 'OFFLINE') return;
+    }
     const code = this.room.code;
     const now = Date.now();
 
@@ -465,6 +568,12 @@ class MultiplayerClient {
 
   public startMatch(): void {
     if (!this.room) return;
+    if (this.room.code === 'OFFLINE' || p2pTransport.getOpenPeerCount() > 0) {
+      this.room.started = true;
+      p2pTransport.broadcastDirect({ type: 'offline_start' });
+      this.emit({ type: 'match_started', room: { ...this.room } });
+      if (this.room.code === 'OFFLINE') return;
+    }
     void fetch(`${FIREBASE_DB_URL}/rooms/${this.room.code}.json`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
