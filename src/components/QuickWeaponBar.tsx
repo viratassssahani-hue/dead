@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { WEAPONS } from '../game/data';
 import { WeaponId } from '../game/types';
 
@@ -30,79 +30,82 @@ export const QuickWeaponBar: React.FC<QuickWeaponBarProps> = ({
   onSelectWeapon,
 }) => {
   const unlocked = weapons.filter((w) => w.unlocked);
-  const meleeList = unlocked.filter((w) => MELEE_IDS.has(w.id) || WEAPONS[w.id]?.kind === 'melee');
-  const gunList = unlocked.filter((w) => !MELEE_IDS.has(w.id) && WEAPONS[w.id]?.kind !== 'melee');
+  const isMeleeId = (w: WeaponSlotInfo) =>
+    MELEE_IDS.has(w.id) || WEAPONS[w.id]?.kind === 'melee';
+  const meleeList = unlocked.filter(isMeleeId);
+  const gunList = unlocked.filter((w) => !isMeleeId(w));
 
-  const isMeleeActive = meleeList.some((w) => w.id === activeWeapon);
-  const isGunActive = gunList.some((w) => w.id === activeWeapon);
+  const isMelee = meleeList.some((w) => w.id === activeWeapon);
+  const mode: 'melee' | 'gun' = isMelee ? 'melee' : 'gun';
+  const list = isMelee ? meleeList : gunList;
+  const current = list.find((w) => w.id === activeWeapon) || list[0];
+  const idx = Math.max(0, list.findIndex((w) => w.id === current?.id));
 
-  const currentMelee = meleeList.find((w) => w.id === activeWeapon) || meleeList[0];
-  const currentGun = gunList.find((w) => w.id === activeWeapon) || gunList[0];
+  // remember last weapon used in each category
+  const lastRef = useRef<{ melee?: WeaponId; gun?: WeaponId }>({});
+  useEffect(() => {
+    lastRef.current[mode] = activeWeapon;
+  }, [activeWeapon, mode]);
 
-  const cycleCategory = (list: WeaponSlotInfo[], isActive: boolean) => {
-    if (list.length === 0) return;
-    if (!isActive) {
-      onSelectWeapon(list[0].id);
-      return;
-    }
-    const idx = list.findIndex((w) => w.id === activeWeapon);
-    const next = list[(idx + 1) % list.length];
-    onSelectWeapon(next.id);
+  const switchMode = () => {
+    const target = isMelee ? gunList : meleeList;
+    if (target.length === 0) return;
+    const last = lastRef.current[isMelee ? 'gun' : 'melee'];
+    const pick = target.find((w) => w.id === last) || target[0];
+    onSelectWeapon(pick.id);
+  };
+
+  const cycleWeapon = () => {
+    if (list.length <= 1) return;
+    onSelectWeapon(list[(idx + 1) % list.length].id);
+  };
+
+  const accent = isMelee
+    ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
+    : 'bg-rose-500/95 border-rose-200 text-white';
+
+  const stop = (e: React.PointerEvent, fn: () => void) => {
+    e.preventDefault();
+    e.stopPropagation();
+    fn();
   };
 
   return (
-    <div className="pointer-events-none fixed bottom-1 inset-x-0 z-30 flex items-center justify-center gap-1.5 px-2">
-      {/* MELEE SLOT */}
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          cycleCategory(meleeList, isMeleeActive);
-        }}
-        className={`pointer-events-auto flex items-center gap-1 rounded-md border px-1.5 py-0.5 shadow-md active:scale-95 transition cursor-pointer select-none ${
-          isMeleeActive
-            ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
-            : 'bg-slate-900/90 border-slate-600 text-slate-200'
-        }`}
+    <div className="pointer-events-none fixed bottom-1.5 inset-x-0 z-30 flex justify-center px-2">
+      <div
+        className={`pointer-events-auto flex items-stretch overflow-hidden rounded-xl border-2 shadow-lg select-none ${accent}`}
       >
-        <span className="text-[11px]">⚔️</span>
-        <div className="text-left leading-tight">
-          <div className="text-[7px] font-black uppercase tracking-wide opacity-80">
-            MELEE {meleeList.length}
-          </div>
-          <div className="text-[9px] font-extrabold truncate max-w-[72px]">
-            {currentMelee ? WEAPONS[currentMelee.id]?.shortName || currentMelee.id : 'None'}
-          </div>
-        </div>
-      </button>
+        {/* SWITCH: melee <-> gun */}
+        <button
+          type="button"
+          onPointerDown={(e) => stop(e, switchMode)}
+          aria-label="Switch melee or gun"
+          className="flex items-center gap-1 px-2 py-1.5 bg-black/35 active:bg-black/55 cursor-pointer text-white"
+        >
+          <span className={`text-base ${isMelee ? '' : 'opacity-35'}`}>⚔️</span>
+          <span className="text-[10px] opacity-60">⇄</span>
+          <span className={`text-base ${isMelee ? 'opacity-35' : ''}`}>🔫</span>
+        </button>
 
-      {/* GUN / SHOOTING SLOT */}
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          cycleCategory(gunList, isGunActive);
-        }}
-        className={`pointer-events-auto flex items-center gap-1 rounded-md border px-1.5 py-0.5 shadow-md active:scale-95 transition cursor-pointer select-none ${
-          isGunActive
-            ? 'bg-rose-500/95 border-rose-200 text-white'
-            : 'bg-slate-900/90 border-slate-600 text-slate-200'
-        }`}
-      >
-        <span className="text-[11px]">🔫</span>
-        <div className="text-left leading-tight">
-          <div className="text-[7px] font-black uppercase tracking-wide opacity-80">
-            GUN {gunList.length}
-          </div>
-          <div className="text-[9px] font-extrabold truncate max-w-[72px]">
-            {currentGun
-              ? `${WEAPONS[currentGun.id]?.shortName || currentGun.id} · ${currentGun.reloading ? 'RLD' : currentGun.ammo}`
-              : 'Locked'}
-          </div>
-        </div>
-      </button>
+        {/* CURRENT WEAPON: tap to cycle */}
+        <button
+          type="button"
+          onPointerDown={(e) => stop(e, cycleWeapon)}
+          aria-label="Next weapon"
+          className="flex flex-col items-start justify-center px-3 py-1 text-left leading-tight active:brightness-90 cursor-pointer"
+        >
+          <span className="text-[9px] font-black uppercase tracking-wider opacity-80">
+            {isMelee ? 'MELEE' : 'GUN'} {list.length > 0 ? `${idx + 1}/${list.length}` : ''}
+          </span>
+          <span className="text-sm font-extrabold truncate max-w-[130px]">
+            {current
+              ? `${WEAPONS[current.id]?.shortName || current.id}${
+                  isMelee ? '' : ` · ${current.reloading ? 'RLD' : current.ammo}`
+                }`
+              : 'None'}
+          </span>
+        </button>
+      </div>
     </div>
   );
 };
