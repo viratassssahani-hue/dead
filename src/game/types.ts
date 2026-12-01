@@ -260,6 +260,7 @@ export interface HUDStateSnapshot {
   zombieTeamScore: number;
   humanTeamScore: number;
   pvpWinner: Faction | null;
+  waveEvent: string | null;
   killFeed: KillFeedItem[];
   remoteCount: number;
 }
@@ -426,7 +427,7 @@ export interface BloodDecal {
 
 export interface Pickup {
   id: number;
-  kind: 'dna' | 'medkit' | 'weapon_crate';
+  kind: 'dna' | 'medkit' | 'weapon_crate' | 'overdrive' | 'coin_stash' | 'ally_beacon';
   x: number;
   y: number;
   vx: number;

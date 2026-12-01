@@ -16,7 +16,7 @@ import {
   renderMapFloorDetails,
 } from './bossesAndWeapons';
 import { drawSkinAura } from './skinFx';
-import { shopStore } from './shop';
+import { FieldDropId, shopStore } from './shop';
 import { achievementStore } from './achievements';
 import { soundEngine } from './audio';
 import {
@@ -121,10 +121,16 @@ export class DeadReignEngine {
   private zombieTeamScore = 0;
   private humanTeamScore = 0;
   private pvpWinner: Faction | null = null;
+  private waveEvent: string | null = null;
+  private overdriveTimer = 0;
+  private squadAuraActive = false;
+  private localPingBubble: { text: string; life: number } | null = null;
+  private remotePingBubbles = new Map<string, { text: string; life: number }>();
   private remotePlayers = new Map<string, RemotePlayer>();
   private killFeed: KillFeedItem[] = [];
   private pingMarkers: PingMarker[] = [];
   private unsubscribeNet: (() => void) | null = null;
+  private unsubscribeShop: (() => void) | null = null;
 
   // Player state
   private player = {
@@ -244,6 +250,12 @@ export class DeadReignEngine {
     this.unsubscribeNet = multiplayerClient.subscribe((ev) => {
       this.handleNetworkEvent(ev);
     });
+    this.unsubscribeShop = shopStore.subscribe(() => {
+      if (this.phase !== 'TITLE_MENU') {
+        this.stats = this.computeStats(true);
+        this.emitHUD();
+      }
+    });
 
     this.buildArena(this.mapId);
     this.handleResize();
@@ -305,10 +317,11 @@ export class DeadReignEngine {
   private computeStats(preserveHpRatio = false): ZombieStats {
     const prevMax = this.stats?.maxHp ?? 130;
     const prevHp = this.stats?.hp ?? 130;
+    const shopBonus = shopStore.getCombinedBonuses();
 
     if (this.faction === 'human') {
       const cls = HUMAN_CLASSES[this.humanClass] ?? HUMAN_CLASSES.scout;
-      const maxHp = cls.maxHp + (this.level - 1) * 10;
+      const maxHp = cls.maxHp + (this.level - 1) * 10 + shopBonus.hpBonus;
       let hp = maxHp;
       if (preserveHpRatio && prevMax > 0) {
         hp = Math.min(maxHp, prevHp + Math.max(0, maxHp - prevMax));
@@ -316,18 +329,22 @@ export class DeadReignEngine {
       return {
         maxHp,
         hp,
-        moveSpeed: cls.speed + (this.level - 1) * 4,
-        armor: Math.min(0.42, (this.level - 1) * 0.03 + (this.humanClass === 'heavy' ? 0.12 : 0)),
-        meleeDamageMult: 1,
+        moveSpeed: (cls.speed + (this.level - 1) * 4) * (1 + shopBonus.speedMult),
+        armor: Math.min(
+          0.65,
+          (this.level - 1) * 0.03 + (this.humanClass === 'heavy' ? 0.12 : 0) + shopBonus.armorBonus
+        ),
+        meleeDamageMult: 1 + shopBonus.damageMult,
         meleeArcMult: 1,
-        rangedDamageMult: 1 + (this.level - 1) * 0.09,
-        fireRateMult: 1 + (this.level - 1) * 0.07,
-        reloadMult: 1 + (this.level - 1) * 0.08,
-        bonusPierce: this.level >= 5 ? 1 : 0,
-        dashCooldownMult: Math.pow(0.95, Math.min(6, this.level - 1)),
+        rangedDamageMult: (1 + (this.level - 1) * 0.09) * (1 + shopBonus.damageMult),
+        fireRateMult: (1 + (this.level - 1) * 0.07) * (1 + shopBonus.fireRateMult),
+        reloadMult: (1 + (this.level - 1) * 0.08) * (1 + shopBonus.reloadMult),
+        bonusPierce: (this.level >= 5 ? 1 : 0) + shopBonus.bonusPierce,
+        dashCooldownMult:
+          Math.pow(0.95, Math.min(6, this.level - 1)) * Math.max(0.45, 1 - shopBonus.cooldownMult),
         dashDamage: 0,
         killHeal: this.humanClass === 'medic' ? 6 : 3,
-        regenPerSec: this.humanClass === 'medic' ? 4.0 : 1.2,
+        regenPerSec: (this.humanClass === 'medic' ? 4.0 : 1.2) + shopBonus.regenBonus,
         acidDps: 0,
         sporeRadius: 0,
         sporeDps: 0,
@@ -359,7 +376,7 @@ export class DeadReignEngine {
     const undyingRegen = this.mutations.undying_regen;
     const ironLich = this.mutations.iron_lich;
 
-    const maxHp = 135 + bonePlating * 35 + (this.level - 1) * 9;
+    const maxHp = 135 + bonePlating * 35 + (this.level - 1) * 9 + shopBonus.hpBonus;
     let hp = maxHp;
     if (preserveHpRatio && prevMax > 0) {
       const gainedMax = Math.max(0, maxHp - prevMax);
@@ -369,18 +386,18 @@ export class DeadReignEngine {
     return {
       maxHp,
       hp,
-      moveSpeed: 248 * (1 + adrenalRush * 0.12),
-      armor: Math.min(0.5, bonePlating * 0.09),
-      meleeDamageMult: 1 + feralClaws * 0.28,
+      moveSpeed: 248 * (1 + adrenalRush * 0.12) * (1 + shopBonus.speedMult),
+      armor: Math.min(0.65, bonePlating * 0.09 + shopBonus.armorBonus),
+      meleeDamageMult: (1 + feralClaws * 0.28) * (1 + shopBonus.damageMult),
       meleeArcMult: 1 + feralClaws * 0.16,
-      rangedDamageMult: 1 + hollowMarrow * 0.22,
-      fireRateMult: 1 + scavengerGrip * 0.18,
-      reloadMult: 1 + scavengerGrip * 0.25,
-      bonusPierce: hollowMarrow,
-      dashCooldownMult: Math.pow(0.85, adrenalRush),
+      rangedDamageMult: (1 + hollowMarrow * 0.22) * (1 + shopBonus.damageMult),
+      fireRateMult: (1 + scavengerGrip * 0.18) * (1 + shopBonus.fireRateMult),
+      reloadMult: (1 + scavengerGrip * 0.25) * (1 + shopBonus.reloadMult),
+      bonusPierce: hollowMarrow + shopBonus.bonusPierce,
+      dashCooldownMult: Math.pow(0.85, adrenalRush) * Math.max(0.45, 1 - shopBonus.cooldownMult),
       dashDamage: predatorLeap > 0 ? 45 * predatorLeap : 0,
       killHeal: bloodFrenzy * 5,
-      regenPerSec: undyingRegen * 3.5,
+      regenPerSec: undyingRegen * 3.5 + shopBonus.regenBonus,
       acidDps: acidGlands * 12,
       sporeRadius: sporeAura > 0 ? 90 + sporeAura * 28 : 0,
       sporeDps: sporeAura * 14,
@@ -417,6 +434,8 @@ export class DeadReignEngine {
     }
     this.unsubscribeNet?.();
     this.unsubscribeNet = null;
+    this.unsubscribeShop?.();
+    this.unsubscribeShop = null;
   }
 
   public handleResize(): void {
@@ -492,6 +511,11 @@ export class DeadReignEngine {
     this.comboCount = 0;
     this.comboMultiplier = 1;
     this.comboTimer = 0;
+    this.waveEvent = null;
+    this.overdriveTimer = 0;
+    this.squadAuraActive = false;
+    this.localPingBubble = null;
+    this.remotePingBubbles.clear();
     this.killFeed = [];
     this.pingMarkers = [];
 
@@ -544,13 +568,20 @@ export class DeadReignEngine {
     this.updateTargetCameraZoom();
 
     if (!this.noBots) {
-      // Standard mode: start Round 1 with allied packmates/squadmates
+      // Standard mode: start Round 1 with allied packmates/squadmates (+ Pack Leader Armory bonus)
+      const bonusAllies = Math.min(2, shopStore.getCombinedBonuses().extraAllies);
       if (this.faction === 'zombie') {
         this.spawnAllyUnit(this.player.x - 65, this.player.y + 38, 'zombie', 'shambler');
         this.spawnAllyUnit(this.player.x + 65, this.player.y + 42, 'zombie', 'runner');
+        for (let a = 0; a < bonusAllies; a++) {
+          this.spawnAllyUnit(this.player.x, this.player.y - 55 - a * 26, 'zombie', 'runner');
+        }
       } else {
         this.spawnAllyUnit(this.player.x - 65, this.player.y + 38, 'human', 'trooper');
         this.spawnAllyUnit(this.player.x + 65, this.player.y + 42, 'human', 'trooper');
+        for (let a = 0; a < bonusAllies; a++) {
+          this.spawnAllyUnit(this.player.x, this.player.y - 55 - a * 26, 'human', 'trooper');
+        }
       }
     } else {
       // No-Bot PvP mode: drop immediate mid-map weapon crate & DNA orbs
@@ -773,6 +804,11 @@ export class DeadReignEngine {
         text: ev.text,
         life: 3.4,
       });
+      for (const rp of this.remotePlayers.values()) {
+        if (rp.name === ev.name) {
+          this.remotePingBubbles.set(rp.id, { text: ev.text, life: 3.2 });
+        }
+      }
     } else if (ev.type === 'wave_update') {
       if (!this.isHost && ev.wave > this.wave && !this.noBots) {
         this.beginWave(ev.wave);
@@ -792,6 +828,7 @@ export class DeadReignEngine {
     if (this.isMultiplayer) {
       multiplayerClient.send({ type: 'quick_ping', text });
     }
+    this.localPingBubble = { text, life: 3.2 };
     this.pingMarkers.push({
       id: this.nextId++,
       name: 'You',
@@ -801,6 +838,73 @@ export class DeadReignEngine {
       text,
       life: 3.2,
     });
+  }
+
+  public triggerFieldDrop(dropId: FieldDropId): boolean {
+    if (this.phase === 'TITLE_MENU' || this.phase === 'GAME_OVER') return false;
+    const p = this.player;
+    if (dropId === 'medkit_ammo') {
+      const healAmt = Math.round(this.stats.maxHp * 0.6);
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmt);
+      for (const wid of this.getWeaponOrder()) {
+        const ws = this.weapons[wid];
+        if (ws?.unlocked) {
+          ws.reloading = false;
+          ws.ammo = WEAPONS[wid].ammoMax;
+        }
+      }
+      soundEngine.playPickup('medkit');
+      this.spawnRing(p.x, p.y, 110, '#4ade80');
+      this.spawnFloatingText(p.x, p.y - 34, `+${healAmt} HP · FULL AMMO`, '#4ade80', 1.2);
+      this.emitHUD();
+      return true;
+    }
+    if (dropId === 'allies') {
+      for (let i = 0; i < 2; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const ax = p.x + Math.cos(ang) * 58;
+        const ay = p.y + Math.sin(ang) * 58;
+        this.spawnAllyUnit(
+          ax,
+          ay,
+          this.faction,
+          this.faction === 'zombie' ? (i === 0 ? 'brute' : 'runner') : 'trooper'
+        );
+      }
+      soundEngine.playZombieTurn();
+      this.spawnRing(p.x, p.y, 110, '#38bdf8');
+      this.spawnFloatingText(p.x, p.y - 34, '+2 BACKUP ALLIES!', '#38bdf8', 1.2);
+      this.emitHUD();
+      return true;
+    }
+    if (dropId === 'weapon_crate') {
+      const nextLocked = this.getWeaponOrder().find((id) => !this.weapons[id]?.unlocked);
+      if (!nextLocked) return false;
+      this.unlockWeapon(nextLocked);
+      this.selectWeapon(nextLocked);
+      this.spawnRing(p.x, p.y, 110, '#fbbf24');
+      this.emitHUD();
+      return true;
+    }
+    if (dropId === 'frenzy') {
+      this.overdriveTimer = Math.max(this.overdriveTimer, 15);
+      p.frenzyTimer = Math.max(p.frenzyTimer, 15);
+      soundEngine.playLevelUp();
+      this.spawnRing(p.x, p.y, 130, '#f97316');
+      this.spawnFloatingText(p.x, p.y - 38, 'OVERDRIVE SURGE 15s!', '#fb923c', 1.25);
+      this.emitHUD();
+      return true;
+    }
+    if (dropId === 'boss_charge') {
+      if (bossTransform.isActive()) return false;
+      bossTransform.addKills(30);
+      soundEngine.playLevelUp();
+      this.spawnRing(p.x, p.y, 120, '#c084fc');
+      this.spawnFloatingText(p.x, p.y - 38, '+30 BOSS CHARGE!', '#c084fc', 1.25);
+      this.emitHUD();
+      return true;
+    }
+    return false;
   }
 
   public setPhase(phase: GamePhase): void {
@@ -1204,7 +1308,37 @@ export class DeadReignEngine {
       return;
     }
 
-    const kind = Math.random() < 0.45 ? 'medkit' : 'dna';
+    const r = Math.random();
+    if (r < 0.25) {
+      this.pickups.push({
+        id: this.nextId++,
+        kind: 'overdrive',
+        x: pos.x,
+        y: pos.y,
+        vx: 0,
+        vy: 0,
+        value: 10,
+        life: 40,
+        bobPhase: Math.random() * 6,
+      });
+      return;
+    }
+    if (r < 0.45) {
+      this.pickups.push({
+        id: this.nextId++,
+        kind: 'coin_stash',
+        x: pos.x,
+        y: pos.y,
+        vx: 0,
+        vy: 0,
+        value: 45,
+        life: 40,
+        bobPhase: Math.random() * 6,
+      });
+      return;
+    }
+
+    const kind = Math.random() < 0.5 ? 'medkit' : 'dna';
     this.pickups.push({
       id: this.nextId++,
       kind,
@@ -1225,30 +1359,102 @@ export class DeadReignEngine {
     const mapSpec = MAPS[this.mapId];
 
     if (this.noBots) {
+      this.waveEvent = null;
       this.waveRemainingToSpawn = 0;
       this.waveSpawnTimer = 0;
-      this.waveBanner = `${mapSpec.name} · No-Bot PvP`;
-      this.waveBannerTimer = 2.4;
+      this.waveBanner = `${mapSpec.name} · No-Bot PvP (First to 20)`;
+      this.waveBannerTimer = 2.6;
       soundEngine.playWaveStart();
       return;
+    }
+
+    if (waveNum > 1) {
+      const waveCoins = 25 + waveNum * 5;
+      shopStore.addCoins(waveCoins);
+      const healPct = Math.round(this.stats.maxHp * 0.15);
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healPct);
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        `WAVE CLEAR +${waveCoins}🪙`,
+        '#fbbf24',
+        1.15
+      );
     }
 
     this.waveRemainingToSpawn = 5 + waveNum * 2;
     this.waveSpawnTimer = 0.25; // Action starts immediately in Round 1!
     const isBossWave = waveNum % 10 === 0;
     const isEliteWave = !isBossWave && waveNum % 5 === 0;
+
+    if (!isBossWave && waveNum > 1 && waveNum % 3 === 0) {
+      const eventRoll = (waveNum / 3) % 4;
+      if (eventRoll === 1) {
+        this.waveEvent = 'BLOOD FRENZY · +25% Speed & Fire';
+      } else if (eventRoll === 2) {
+        this.waveEvent = 'COIN SURGE · Double Gold Drops';
+        for (let c = 0; c < 2; c++) {
+          const cp = this.findSafeSpawn(WORLD_WIDTH / 2 + (c === 0 ? -180 : 180), WORLD_HEIGHT / 2, 20);
+          this.pickups.push({
+            id: this.nextId++,
+            kind: 'coin_stash',
+            x: cp.x,
+            y: cp.y,
+            vx: 0,
+            vy: 0,
+            value: 60,
+            life: 45,
+            bobPhase: c,
+          });
+        }
+      } else if (eventRoll === 3) {
+        this.waveEvent = 'SUPPLY CONVOY · Drops In Center';
+        const op = this.findSafeSpawn(WORLD_WIDTH / 2 - 90, WORLD_HEIGHT / 2, 20);
+        this.pickups.push({
+          id: this.nextId++,
+          kind: 'overdrive',
+          x: op.x,
+          y: op.y,
+          vx: 0,
+          vy: 0,
+          value: 10,
+          life: 45,
+          bobPhase: 0,
+        });
+        const bp = this.findSafeSpawn(WORLD_WIDTH / 2 + 90, WORLD_HEIGHT / 2, 20);
+        this.pickups.push({
+          id: this.nextId++,
+          kind: 'ally_beacon',
+          x: bp.x,
+          y: bp.y,
+          vx: 0,
+          vy: 0,
+          value: 2,
+          life: 45,
+          bobPhase: 1,
+        });
+      } else {
+        this.waveEvent = 'BARREL CHAOS · Extra Explosives';
+        this.spawnBarrels(14);
+      }
+    } else {
+      this.waveEvent = null;
+    }
+
     this.waveBanner = isBossWave
       ? this.faction === 'zombie'
         ? `⚠️ BOSS ROUND ${waveNum} · ELITE COMMANDER`
         : `⚠️ BOSS ROUND ${waveNum} · MUTATION KING`
-      : isEliteWave
-        ? this.faction === 'zombie'
-          ? `Round ${waveNum} · Exterminator Squad`
-          : `Round ${waveNum} · Alpha Brute Pack`
-        : this.faction === 'zombie'
-          ? `Round ${waveNum} · Hunter Raid`
-          : `Round ${waveNum} · Outbreak Surge`;
-    this.waveBannerTimer = isBossWave ? 3.4 : 2.4;
+      : this.waveEvent
+        ? `Round ${waveNum} · ${this.waveEvent}`
+        : isEliteWave
+          ? this.faction === 'zombie'
+            ? `Round ${waveNum} · Exterminator Squad`
+            : `Round ${waveNum} · Alpha Brute Pack`
+          : this.faction === 'zombie'
+            ? `Round ${waveNum} · Hunter Raid`
+            : `Round ${waveNum} · Outbreak Surge`;
+    this.waveBannerTimer = isBossWave || this.waveEvent ? 3.2 : 2.4;
     soundEngine.playWaveStart();
 
     if (this.isMultiplayer && this.isHost) {
@@ -1523,8 +1729,31 @@ export class DeadReignEngine {
     p.frenzyTimer = Math.max(0, p.frenzyTimer - dt);
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
 
-    if (this.stats.regenPerSec > 0 && this.stats.hp < this.stats.maxHp) {
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + this.stats.regenPerSec * dt);
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+    }
+    if (this.localPingBubble) {
+      this.localPingBubble.life -= dt;
+      if (this.localPingBubble.life <= 0) this.localPingBubble = null;
+    }
+    for (const [pid, bubble] of this.remotePingBubbles.entries()) {
+      bubble.life -= dt;
+      if (bubble.life <= 0) this.remotePingBubbles.delete(pid);
+    }
+
+    this.squadAuraActive = false;
+    if (this.isMultiplayer && !this.noBots) {
+      for (const rp of this.remotePlayers.values()) {
+        if (rp.alive && rp.team === this.faction && Math.hypot(rp.x - p.x, rp.y - p.y) <= 260) {
+          this.squadAuraActive = true;
+          break;
+        }
+      }
+    }
+
+    const totalRegen = this.stats.regenPerSec + (this.squadAuraActive ? 2.0 : 0);
+    if (totalRegen > 0 && this.stats.hp < this.stats.maxHp) {
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
     }
 
     for (const id of this.getWeaponOrder()) {
@@ -1604,15 +1833,18 @@ export class DeadReignEngine {
         );
       }
     } else {
-      const frenzySpeedBoost = p.frenzyTimer > 0 ? 1.15 : 1;
+      const bloodEventBoost = this.waveEvent?.startsWith('BLOOD FRENZY') ? 1.25 : 1;
+      const frenzySpeedBoost = this.overdriveTimer > 0 ? 1.32 : p.frenzyTimer > 0 ? 1.15 : 1;
       const bossSpeedBoost =
         bossTransform.isActive()
           ? bossTransform.rageTimer > 0
             ? 1.32
             : 1.18
           : 1;
-      const targetVx = this.input.moveX * this.stats.moveSpeed * frenzySpeedBoost * bossSpeedBoost;
-      const targetVy = this.input.moveY * this.stats.moveSpeed * frenzySpeedBoost * bossSpeedBoost;
+      const targetVx =
+        this.input.moveX * this.stats.moveSpeed * frenzySpeedBoost * bossSpeedBoost * bloodEventBoost;
+      const targetVy =
+        this.input.moveY * this.stats.moveSpeed * frenzySpeedBoost * bossSpeedBoost * bloodEventBoost;
       const accel = Math.min(1, dt * 16);
       p.vx += (targetVx - p.vx) * accel;
       p.vy += (targetVy - p.vy) * accel;
@@ -1635,7 +1867,12 @@ export class DeadReignEngine {
     const ws = this.weapons[this.activeWeapon];
     if (!ws || ws.reloading) return;
 
-    const frenzyAttackBoost = p.frenzyTimer > 0 ? 1.25 : 1;
+    const bloodEventBoost = this.waveEvent?.startsWith('BLOOD FRENZY') ? 1.25 : 1;
+    const squadBoost = this.squadAuraActive ? 1.12 : 1;
+    const frenzyAttackBoost =
+      (this.overdriveTimer > 0 ? 1.45 : p.frenzyTimer > 0 ? 1.25 : 1) *
+      bloodEventBoost *
+      squadBoost;
     const rateMult =
       spec.kind === 'melee'
         ? frenzyAttackBoost
@@ -2043,7 +2280,8 @@ export class DeadReignEngine {
       4 +
       Math.floor(this.level / 2) +
       (this.stats.plagueChain ? 2 : 0) +
-      (this.stats.apexExecute ? 1 : 0)
+      (this.stats.apexExecute ? 1 : 0) +
+      shopStore.getCombinedBonuses().extraAllies
     );
   }
 
@@ -3039,15 +3277,21 @@ export class DeadReignEngine {
   ): void {
     if (e.arrivalTimer && e.arrivalTimer > 0) return;
 
-    let finalAmount = amount;
+    let finalAmount = amount * (this.overdriveTimer > 0 ? 1.25 : 1);
+    const shopBonus = shopStore.getCombinedBonuses();
+    let isCrit = false;
+    if (shopBonus.critChance > 0 && Math.random() < shopBonus.critChance) {
+      finalAmount *= 1.85;
+      isCrit = true;
+    }
     if (e.kind === 'human_commander' && getBossState(e.id).shieldTimer > 0) {
-      finalAmount = Math.max(1, amount * 0.4);
+      finalAmount = Math.max(1, finalAmount * 0.4);
       soundEngine.playShieldBlock();
     } else if (e.kind === 'riot_shield' && !isMelee && !heavy) {
       // Frontal ballistic shield blocks 60% of frontal gunfire
       const angleFromEnemy = Math.atan2(this.player.y - e.y, this.player.x - e.x);
       if (Math.abs(this.normalizeAngle(angleFromEnemy - e.angle)) < 1.15) {
-        finalAmount = Math.max(1, amount * 0.4);
+        finalAmount = Math.max(1, finalAmount * 0.4);
         soundEngine.playShieldBlock();
         this.spawnBurst(e.x + Math.cos(e.angle) * e.radius, e.y + Math.sin(e.angle) * e.radius, 5, '#38bdf8', 150, 0.18);
       }
@@ -3056,6 +3300,9 @@ export class DeadReignEngine {
     e.hp -= finalAmount;
     e.hitFlash = 1;
     e.squash = 1.24;
+    if (shopBonus.slowDuration > 0) {
+      e.slowTimer = Math.max(e.slowTimer, shopBonus.slowDuration);
+    }
     this.moveCircleWithCollisions(e, kbX * 0.045, kbY * 0.045);
 
     if (this.stats.acidDps > 0) {
@@ -3064,14 +3311,14 @@ export class DeadReignEngine {
     }
 
     const bloodAngle = Math.hypot(kbX, kbY) > 1 ? Math.atan2(kbY, kbX) : Math.atan2(e.y - this.player.y, e.x - this.player.x);
-    this.spawnBloodSplatter(e.x, e.y, bloodAngle, heavy, false);
-    this.spawnBurst(e.x, e.y, heavy ? 16 : 9, '#dc2626', 230, 0.34);
+    this.spawnBloodSplatter(e.x, e.y, bloodAngle, heavy || isCrit, false);
+    this.spawnBurst(e.x, e.y, heavy || isCrit ? 16 : 9, '#dc2626', 230, 0.34);
     this.spawnFloatingText(
       e.x + (Math.random() - 0.5) * 14,
       e.y - e.radius - 6,
-      `${Math.round(finalAmount)}`,
-      heavy ? '#fde047' : '#f8fafc',
-      heavy ? 1.05 : 0.9
+      isCrit ? `CRIT ${Math.round(finalAmount)}!` : `${Math.round(finalAmount)}`,
+      isCrit ? '#fbbf24' : heavy ? '#fde047' : '#f8fafc',
+      isCrit ? 1.18 : heavy ? 1.05 : 0.9
     );
 
     if (e.hp <= 0) {
@@ -3228,6 +3475,49 @@ export class DeadReignEngine {
         value: 26,
         life: 25,
         bobPhase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    if (isMajorBoss) {
+      shopStore.addCoins(100);
+      this.spawnFloatingText(e.x, e.y - 44, 'BOSS +100🪙!', '#fbbf24', 1.35);
+      this.pickups.push({
+        id: this.nextId++,
+        kind: 'overdrive',
+        x: e.x - 18,
+        y: e.y + 12,
+        vx: -40,
+        vy: 30,
+        value: 10,
+        life: 32,
+        bobPhase: 0,
+      });
+    }
+
+    const coinSurge = this.waveEvent?.startsWith('COIN SURGE');
+    if (isBossKill || coinSurge || Math.random() < 0.14) {
+      this.pickups.push({
+        id: this.nextId++,
+        kind: 'coin_stash',
+        x: e.x + (Math.random() - 0.5) * 20,
+        y: e.y + (Math.random() - 0.5) * 20,
+        vx: (Math.random() - 0.5) * 70,
+        vy: (Math.random() - 0.5) * 70,
+        value: isBossKill ? 40 : coinSurge ? 35 : 25,
+        life: 26,
+        bobPhase: Math.random() * Math.PI * 2,
+      });
+    } else if (!isMajorBoss && Math.random() < 0.05) {
+      this.pickups.push({
+        id: this.nextId++,
+        kind: Math.random() < 0.55 ? 'overdrive' : 'ally_beacon',
+        x: e.x,
+        y: e.y,
+        vx: 0,
+        vy: 0,
+        value: 10,
+        life: 28,
+        bobPhase: 0,
       });
     }
 
@@ -3444,7 +3734,7 @@ export class DeadReignEngine {
 
   private updatePickups(dt: number): void {
     const p = this.player;
-    const magnetRange = 145;
+    const magnetRange = 145 + shopStore.getCombinedBonuses().magnetBonus;
 
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const item = this.pickups[i];
@@ -3465,7 +3755,7 @@ export class DeadReignEngine {
       const dist = Math.hypot(dx, dy);
 
       if (dist < magnetRange && item.kind !== 'weapon_crate') {
-        const pull = 400 * dt;
+        const pull = 420 * dt;
         item.x += (dx / Math.max(1, dist)) * pull;
         item.y += (dy / Math.max(1, dist)) * pull;
       }
@@ -3481,6 +3771,29 @@ export class DeadReignEngine {
         } else if (item.kind === 'weapon_crate' && item.weaponUnlock) {
           this.unlockWeapon(item.weaponUnlock);
           this.selectWeapon(item.weaponUnlock);
+        } else if (item.kind === 'overdrive') {
+          this.overdriveTimer = Math.max(this.overdriveTimer, item.value || 10);
+          p.frenzyTimer = Math.max(p.frenzyTimer, item.value || 10);
+          soundEngine.playLevelUp();
+          this.spawnRing(p.x, p.y, 110, '#f97316');
+          this.spawnFloatingText(p.x, p.y - 32, '⚡ OVERDRIVE!', '#fb923c', 1.2);
+        } else if (item.kind === 'coin_stash') {
+          shopStore.addCoins(item.value);
+          soundEngine.playPickup('dna');
+          this.spawnRing(p.x, p.y, 95, '#fbbf24');
+          this.spawnFloatingText(p.x, p.y - 30, `+${item.value}🪙`, '#fde047', 1.15);
+        } else if (item.kind === 'ally_beacon') {
+          for (let a = 0; a < 2; a++) {
+            this.spawnAllyUnit(
+              p.x + (a === 0 ? -46 : 46),
+              p.y + 32,
+              this.faction,
+              this.faction === 'zombie' ? (a === 0 ? 'brute' : 'runner') : 'trooper'
+            );
+          }
+          soundEngine.playZombieTurn();
+          this.spawnRing(p.x, p.y, 100, '#38bdf8');
+          this.spawnFloatingText(p.x, p.y - 32, '+2 SQUAD BACKUP!', '#38bdf8', 1.15);
         }
         this.pickups.splice(i, 1);
       }
@@ -3788,6 +4101,7 @@ export class DeadReignEngine {
       zombieTeamScore: this.zombieTeamScore,
       humanTeamScore: this.humanTeamScore,
       pvpWinner: this.pvpWinner,
+      waveEvent: this.waveEvent,
       killFeed: this.killFeed,
       remoteCount: this.remotePlayers.size,
     });
@@ -3830,6 +4144,7 @@ export class DeadReignEngine {
     this.renderFloatingTexts(ctx);
 
     ctx.restore();
+    this.renderOffscreenFriendArrows(ctx);
     if (this.killcam.active) {
       this.renderKillcamOverlay(ctx);
     }
@@ -4241,6 +4556,52 @@ export class DeadReignEngine {
         ctx.font = '700 11px "Barlow Condensed", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('GUN', 0, 4);
+      } else if (item.kind === 'overdrive') {
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fb923c';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡', 0, 4);
+      } else if (item.kind === 'coin_stash') {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.3)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#451a03';
+        ctx.font = '800 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('$', 0, 3.5);
+      } else if (item.kind === 'ally_beacon') {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0c4a6e';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-10, -10, 20, 20);
+        ctx.strokeRect(-10, -10, 20, 20);
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = '800 10px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('+2', 0, 3.5);
       }
 
       ctx.restore();
@@ -4490,6 +4851,115 @@ export class DeadReignEngine {
       ctx.fillRect(rp.x - bw / 2, rp.y - 25, bw, 4);
       ctx.fillStyle = rp.team === 'zombie' ? '#22c55e' : '#38bdf8';
       ctx.fillRect(rp.x - bw / 2, rp.y - 25, bw * pct, 4);
+
+      // Co-op Squad Aura tether line when standing near a teammate
+      if (!this.noBots && rp.team === this.faction && Math.hypot(rp.x - this.player.x, rp.y - this.player.y) <= 260) {
+        ctx.strokeStyle = this.faction === 'zombie' ? 'rgba(52, 211, 153, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(this.player.x, this.player.y);
+        ctx.lineTo(rp.x, rp.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const bubble = this.remotePingBubbles.get(rp.id);
+      if (bubble) {
+        this.drawSpeechBubble(ctx, rp.x, rp.y - 44, bubble.text, rp.team);
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawSpeechBubble(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    text: string,
+    team: Faction
+  ): void {
+    ctx.save();
+    ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+    const w = Math.max(52, ctx.measureText(text).width + 16);
+    const h = 22;
+    ctx.fillStyle = 'rgba(9, 13, 11, 0.92)';
+    ctx.strokeStyle = team === 'zombie' ? '#34d399' : '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, x, y - 7);
+    ctx.restore();
+  }
+
+  private renderOffscreenFriendArrows(ctx: CanvasRenderingContext2D): void {
+    if (!this.isMultiplayer || this.phase !== 'PLAYING') return;
+    const halfW = this.viewW / 2;
+    const halfH = this.viewH / 2;
+    const margin = 38;
+
+    const targets: Array<{ x: number; y: number; label: string; color: string }> = [];
+    for (const rp of this.remotePlayers.values()) {
+      if (!rp.alive) continue;
+      if (rp.team === this.faction || this.noBots) {
+        targets.push({
+          x: rp.x,
+          y: rp.y,
+          label: rp.name,
+          color: rp.team === 'zombie' ? '#34d399' : '#38bdf8',
+        });
+      }
+    }
+    for (const ping of this.pingMarkers) {
+      targets.push({
+        x: ping.x,
+        y: ping.y,
+        label: ping.text,
+        color: '#fbbf24',
+      });
+    }
+
+    for (const t of targets) {
+      const sx = halfW + (t.x - this.cam.x) * this.cam.zoom;
+      const sy = halfH + (t.y - this.cam.y) * this.cam.zoom;
+      if (sx >= margin && sx <= this.viewW - margin && sy >= margin && sy <= this.viewH - margin) {
+        continue;
+      }
+      const ang = Math.atan2(sy - halfH, sx - halfW);
+      const maxX = halfW - margin;
+      const maxY = halfH - margin;
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+      const tx = cos !== 0 ? Math.abs(maxX / cos) : 99999;
+      const ty = sin !== 0 ? Math.abs(maxY / sin) : 99999;
+      const scale = Math.min(tx, ty);
+      const ax = halfW + cos * scale;
+      const ay = halfH + sin * scale;
+
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = t.color;
+      ctx.strokeStyle = '#090d0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-7, -7);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-7, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.label, 0, -12);
       ctx.restore();
     }
   }
@@ -4577,6 +5047,18 @@ export class DeadReignEngine {
         wSkinGlow: wSkin.id !== 'default' ? wSkin.glow : undefined,
         skinId: cSkin.id,
       });
+    }
+
+    if (this.squadAuraActive) {
+      ctx.save();
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('SQUAD AURA +12%', p.x, p.y + p.radius + 16);
+      ctx.restore();
+    }
+    if (this.localPingBubble) {
+      this.drawSpeechBubble(ctx, p.x, p.y - p.radius - 16, this.localPingBubble.text, this.faction);
     }
 
     if (cSkin.id !== 'default') {

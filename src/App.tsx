@@ -62,6 +62,7 @@ const INITIAL_HUD: HUDStateSnapshot = {
   frenzyTimer: 0,
   mutations: createInitialMutations(),
   waveBanner: null,
+  waveEvent: null,
   lastUnlockBanner: null,
   achievementToast: null,
   achievements: achievementStore.getAchievements(),
@@ -98,16 +99,25 @@ export default function App() {
   const [selectedHumanClass, setSelectedHumanClass] = useState<HumanClassId>('scout');
   const [selectedMapId, setSelectedMapId] = useState<MapId>('overgrown_grassland');
   const [noBots, setNoBots] = useState<boolean>(false);
-  const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
+  const [showMultiplayerModal, setShowMultiplayerModal] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const roomParam = new URLSearchParams(window.location.search).get('room');
+    return Boolean(roomParam && roomParam.trim().length >= 3);
+  });
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
   const [coins, setCoins] = useState(() => shopStore.getState().coins);
   const prevKillsRef = useRef(0);
   useEffect(() => shopStore.subscribe(() => setCoins(shopStore.getState().coins)), []);
   useEffect(() => {
+    if (hud.kills < prevKillsRef.current) {
+      prevKillsRef.current = hud.kills;
+      return;
+    }
     if (hud.kills > prevKillsRef.current) {
-      shopStore.addCoins((hud.kills - prevKillsRef.current) * 10);
-      bossTransform.addKills(hud.kills - prevKillsRef.current);
+      const gained = hud.kills - prevKillsRef.current;
+      shopStore.addCoins(gained * 15);
+      bossTransform.addKills(gained);
     }
     prevKillsRef.current = hud.kills;
   }, [hud.kills]);
@@ -460,9 +470,9 @@ export default function App() {
           onOpenShop={() => setShowShopModal(true)}
           onOpenMutationTree={() => engineRef.current?.setPhase('MUTATION_TREE')}
           onOpenAchievements={() => setShowAchievementsModal(true)}
-          onQuickPing={() =>
+          onQuickPing={(text) =>
             engineRef.current?.sendQuickPing(
-              hud.faction === 'zombie' ? 'Swarm here!' : 'Need backup!'
+              text || (hud.faction === 'zombie' ? 'Swarm here!' : 'Need backup!')
             )
           }
           onSelectWeapon={handleSelectWeapon}
@@ -489,7 +499,14 @@ export default function App() {
         </>
       )}
 
-      {showShopModal && <ShopModal onClose={() => setShowShopModal(false)} />}
+      {showShopModal && (
+        <ShopModal
+          inMatch={hud.phase !== 'TITLE_MENU' && hud.phase !== 'GAME_OVER'}
+          faction={hud.faction}
+          onTriggerFieldDrop={(id) => engineRef.current?.triggerFieldDrop(id) ?? false}
+          onClose={() => setShowShopModal(false)}
+        />
+      )}
       {hud.phase === 'MUTATION_TREE' && (
         <MutationTreeModal
           hud={hud}

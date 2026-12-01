@@ -49,11 +49,16 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   onClose,
 }) => {
   const [nickname, setNickname] = useState<string>(getDefaultName);
-  const [joinCode, setJoinCode] = useState<string>('');
+  const [joinCode, setJoinCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const roomParam = new URLSearchParams(window.location.search).get('room');
+    return roomParam ? roomParam.trim().toUpperCase().slice(0, 6) : '';
+  });
   const [room, setRoom] = useState<RoomStateInfo | null>(() => multiplayerClient.getRoom());
   const [myId, setMyId] = useState<string | null>(() => multiplayerClient.getMyId());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [connected, setConnected] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [p2pCount, setP2pCount] = useState<number>(() => p2pTransport.getOpenPeerCount());
 
   // Direct P2P / BLE Tools Drawer
@@ -157,12 +162,19 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
     }
   };
 
-  const handleToggleNoBots = () => {
-    const next = !activeNoBots;
-    onNoBotsChange(next);
+  const handleSelectMode = (nextNoBots: boolean) => {
+    onNoBotsChange(nextNoBots);
     if (room && myId === room.hostId) {
-      multiplayerClient.updateRoomSettings({ noBots: next });
+      multiplayerClient.updateRoomSettings({ noBots: nextNoBots });
     }
+  };
+
+  const handleCopyInviteLink = () => {
+    if (!room || typeof window === 'undefined') return;
+    const url = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
+    void navigator.clipboard?.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
   };
 
   const handleLeaveRoom = () => {
@@ -317,23 +329,45 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
             )}
           </div>
 
-          {/* Match Rules: Map + No-Bots PvP Mode */}
+          {/* Match Rules: Mode + Map */}
           <div className="space-y-3 pt-2 border-t border-slate-800/80">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-300">
-                Map &amp; Bot Rules {room && !isHost ? '(Host Controlled)' : ''}
+                Match Mode &amp; Map {room && !isHost ? '(Host Controlled)' : ''}
               </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 disabled={Boolean(room && !isHost)}
-                onClick={handleToggleNoBots}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                  activeNoBots
-                    ? 'bg-rose-950/80 border-rose-400 text-rose-200'
-                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                onClick={() => handleSelectMode(false)}
+                className={`min-h-[50px] px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  !activeNoBots
+                    ? 'bg-emerald-950/70 border-emerald-400 text-emerald-100'
+                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
                 } ${room && !isHost ? 'opacity-65 cursor-not-allowed' : ''}`}
               >
-                No Bots PvP (20 Deaths = Loss): {activeNoBots ? 'ON' : 'OFF'}
+                <div className="text-xs font-bold tracking-wide">Co-op Horde + Bosses</div>
+                <div className="text-[11px] text-slate-400">
+                  Team aura (+12% RoF, +2 HP/s) · Waves &amp; Arena Events
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(room && !isHost)}
+                onClick={() => handleSelectMode(true)}
+                className={`min-h-[50px] px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  activeNoBots
+                    ? 'bg-rose-950/75 border-rose-400 text-rose-100'
+                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                } ${room && !isHost ? 'opacity-65 cursor-not-allowed' : ''}`}
+              >
+                <div className="text-xs font-bold tracking-wide">Pure PvP · 20 Deaths</div>
+                <div className="text-[11px] text-slate-400">
+                  Zero AI bots · First team to 20 eliminations wins
+                </div>
               </button>
             </div>
 
@@ -576,7 +610,14 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                     {room.code}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteLink}
+                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/55 text-xs font-semibold text-emerald-200 cursor-pointer"
+                  >
+                    {copiedLink ? 'Link Copied!' : 'Copy Invite Link'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => navigator.clipboard?.writeText(room.code)}

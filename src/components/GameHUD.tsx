@@ -14,9 +14,17 @@ interface GameHUDProps {
   onOpenShop: () => void;
   onOpenMutationTree: () => void;
   onOpenAchievements: () => void;
-  onQuickPing: () => void;
+  onQuickPing: (text?: string) => void;
   onSelectWeapon: (id: WeaponId) => void;
 }
+
+const QUICK_EMOTES = [
+  'Swarm here!',
+  'Need help!',
+  'Push Boss!',
+  'Nice shot!',
+  'GG!',
+];
 
 export const GameHUD: React.FC<GameHUDProps> = ({
   hud,
@@ -33,6 +41,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSelectWeapon,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [emoteOpen, setEmoteOpen] = useState(false);
   const [weaponPickerOpen, setWeaponPickerOpen] = useState(false);
   const [voice, setVoice] = useState(() => voiceChat.getSnapshot());
 
@@ -121,6 +130,26 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span>+{Math.round((hud.level - 1) * 9)}%</span>
             </div>
           )}
+
+          {hud.isMultiplayer && hud.killFeed.length > 0 && (
+            <div className="bg-[#090d0b]/82 border border-white/10 rounded-lg px-2 py-1 space-y-0.5 text-[9px] text-slate-300">
+              {hud.killFeed.slice(0, 3).map((item) => (
+                <div key={item.id} className="truncate font-mono-num">
+                  <span
+                    className={
+                      item.killerTeam === 'zombie'
+                        ? 'text-emerald-300 font-semibold'
+                        : 'text-sky-300 font-semibold'
+                    }
+                  >
+                    {item.killerName}
+                  </span>
+                  <span className="text-slate-500"> · </span>
+                  <span className="text-slate-200">{item.victimName}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Top-Center: Compact Single-Line Wave + Streak */}
@@ -178,6 +207,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           )}
 
+          {hud.waveEvent && (
+            <div className="bg-[#090d0b]/92 border border-amber-400/50 rounded-lg px-2.5 py-0.5 text-[10px] font-semibold text-amber-200 tracking-wide whitespace-nowrap shadow">
+              {hud.waveEvent}
+            </div>
+          )}
+
           {hud.frenzyTimer > 0 && (
             <div className="text-[10px] font-semibold text-orange-300 bg-[#090d0b]/90 border border-orange-500/45 rounded px-2 py-0.5 font-mono-num">
               Feast {hud.frenzyTimer.toFixed(1)}s
@@ -185,9 +220,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Top-Right: Voice + Shop + Merged Pause / Menu Controls */}
+        {/* Top-Right: Voice + Emotes + Shop + Merged Pause / Menu Controls */}
         <div className="relative flex flex-col items-end">
           <div className="flex items-center gap-1.5">
+            {hud.isMultiplayer && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEmoteOpen((v) => !v);
+                  setMenuOpen(false);
+                }}
+                title="Squad Emote Ping"
+                className={`pointer-events-auto h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-md transition-colors ${
+                  emoteOpen
+                    ? 'bg-amber-950/90 border-amber-400 text-amber-200'
+                    : 'bg-[#090d0b]/90 border-white/15 text-slate-200 hover:border-amber-400/60'
+                }`}
+              >
+                <span>💬</span>
+                <span className="hidden sm:inline">Ping</span>
+              </button>
+            )}
+
             {hud.isMultiplayer && voice.supported && (
               <button
                 type="button"
@@ -242,13 +296,34 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setEmoteOpen(false);
+              }}
               aria-label="Menu"
               className="pointer-events-auto h-9 w-9 rounded-lg bg-[#090d0b]/90 border border-white/15 text-base flex items-center justify-center text-slate-100 hover:border-white/35 cursor-pointer shadow-md"
             >
               ⏸
             </button>
           </div>
+
+          {emoteOpen && hud.isMultiplayer && (
+            <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#090d0b]/95 border border-amber-400/40 rounded-lg p-1.5 min-w-[144px] shadow-2xl">
+              {QUICK_EMOTES.map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => {
+                    onQuickPing(text);
+                    setEmoteOpen(false);
+                  }}
+                  className="px-2.5 py-2 rounded bg-slate-900/90 hover:bg-amber-950/80 text-left text-xs font-semibold text-amber-100 cursor-pointer"
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
 
           {menuOpen && (
             <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#090d0b]/95 border border-white/15 rounded-lg p-1.5 min-w-[140px] shadow-2xl">
