@@ -6,11 +6,11 @@ export interface SkinItem {
   glow: string;
 }
 
-export const CHAR_SKINS: SkinItem[
+export const CHAR_SKINS: SkinItem[] = [
   { id: 'cyber_ninja', name: 'Cyber Ninja', price: 180, color: '#0ea5e9', glow: '#38bdf8' },
   { id: 'hazmat_suit', name: 'Hazmat Suit', price: 240, color: '#eab308', glow: '#fef08a' },
   { id: 'crimson_knight', name: 'Crimson Knight', price: 380, color: '#b91c1c', glow: '#f87171' },
-  { id: 'void_phantom', name: 'Void Phantom', price: 520, color: '#6d28d9', glow: '#c084fc' },] = [
+  { id: 'void_phantom', name: 'Void Phantom', price: 520, color: '#6d28d9', glow: '#c084fc' },
   { id: 'default', name: 'Classic', price: 0, color: '#10b981', glow: '#34d399' },
   { id: 'cyber', name: 'Cyber Neon', price: 150, color: '#06b6d4', glow: '#22d3ee' },
   { id: 'reaper', name: 'Blood Reaper', price: 300, color: '#ef4444', glow: '#f87171' },
@@ -18,11 +18,11 @@ export const CHAR_SKINS: SkinItem[
   { id: 'gold', name: 'Gold Titan', price: 700, color: '#f59e0b', glow: '#fde047' },
 ];
 
-export const WEAPON_SKINS: SkinItem[
+export const WEAPON_SKINS: SkinItem[] = [
   { id: 'plasma_edge', name: 'Plasma Edge', price: 160, color: '#06b6d4', glow: '#67e8f9' },
   { id: 'toxic_fang', name: 'Toxic Fang', price: 260, color: '#16a34a', glow: '#86efac' },
   { id: 'inferno_core', name: 'Inferno Core', price: 420, color: '#ea580c', glow: '#fdba74' },
-  { id: 'royal_gold', name: 'Royal Gold', price: 550, color: '#ca8a04', glow: '#fde047' },] = [
+  { id: 'royal_gold', name: 'Royal Gold', price: 550, color: '#ca8a04', glow: '#fde047' },
   { id: 'default', name: 'Standard', price: 0, color: '#cbd5e1', glow: '#94a3b8' },
   { id: 'plasma', name: 'Plasma Blue', price: 120, color: '#38bdf8', glow: '#7dd3fc' },
   { id: 'toxic', name: 'Toxic Acid', price: 250, color: '#4ade80', glow: '#86efac' },
