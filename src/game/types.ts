@@ -31,6 +31,11 @@ export interface MapSpec {
 
 export type WeaponId =
   | 'bone_cleaver'
+  | 'crowbar'
+  | 'spiked_bat'
+  | 'fire_axe'
+  | 'chainsaw'
+  | 'stun_baton'
   | 'scrap_revolver'
   | 'bio_scattergun'
   | 'acid_spitter'

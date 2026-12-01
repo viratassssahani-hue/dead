@@ -240,7 +240,7 @@ export class DeadReignEngine {
     for (const id of allIds) {
       let unlocked = false;
       if (faction === 'zombie') {
-        unlocked = id === 'bone_cleaver' || id === 'scrap_revolver';
+        unlocked = id === 'bone_cleaver' || id === 'scrap_revolver' || id === 'crowbar' || id === 'spiked_bat' || id === 'fire_axe' || id === 'chainsaw' || id === 'stun_baton';
       } else {
         unlocked = id === humanPrimary || id === 'scrap_revolver';
       }
@@ -3833,7 +3833,8 @@ export class DeadReignEngine {
     ctx.roundRect(-stride - 5, radius * 0.65 - 6, 11, 6, 3);
     ctx.fill();
 
-    const swingAngle = weapon === 'bone_cleaver' && swingTimer > 0 ? swingDir * 0.9 : 0;
+    const isMelee = weapon === 'bone_cleaver' || weapon === 'crowbar' || weapon === 'spiked_bat' || weapon === 'fire_axe' || weapon === 'chainsaw' || weapon === 'stun_baton';
+    const swingAngle = isMelee && swingTimer > 0 ? swingDir * 0.9 : 0;
     ctx.save();
     ctx.translate(2, -radius * 0.78);
     ctx.rotate(weapon && weapon !== 'bone_cleaver' ? 0.32 : -0.15 + Math.sin(walkPhase) * 0.14);
@@ -3900,7 +3901,10 @@ export class DeadReignEngine {
 
     if (weapon) {
       ctx.save();
-      if (weapon === 'bone_cleaver') {
+      if (weapon === 'crowbar' || weapon === 'spiked_bat' || weapon === 'fire_axe' || weapon === 'chainsaw' || weapon === 'stun_baton') {
+        const seedMap: Record<string, number> = { crowbar: 0, spiked_bat: 2, fire_axe: 3, chainsaw: 5, stun_baton: 9 };
+        drawZombieMeleeWeapon(ctx, seedMap[weapon] ?? 0, radius, walkPhase + (swingTimer > 0 ? 2 : 0));
+      } else if (weapon === 'bone_cleaver') {
         ctx.rotate(swingTimer > 0 ? swingDir * 0.88 : 0.2);
         ctx.fillStyle = '#475569';
         ctx.fillRect(10, 6, 10, 4);
