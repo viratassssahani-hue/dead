@@ -3800,7 +3800,7 @@ export class DeadReignEngine {
     ctx.rotate(angle + sway);
     ctx.scale(squash, 2 - squash);
     if (!isPlayer && !weapon) {
-      drawZombieMeleeWeapon(ctx, Math.round(x + y), radius, walkPhase);
+      drawZombieMeleeWeapon(ctx, allyKind === 'brute' ? 3 : allyKind === 'runner' ? 2 : Math.round(radius) === 23 ? 4 : Math.round(radius) === 15 ? 6 : 0, radius, walkPhase);
     }
 
     const skinColor =
