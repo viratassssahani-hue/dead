@@ -337,6 +337,12 @@ export interface Enemy {
   xpValue: number;
   scoreValue: number;
   label: string;
+  arrivalTimer?: number;
+  arrivalDuration?: number;
+  telegraphKind?: 'missile' | 'laser' | 'slam' | 'shield' | 'acid_nova' | 'leap' | 'bone_fan' | 'rage' | null;
+  telegraphX?: number;
+  telegraphY?: number;
+  telegraphAngle?: number;
 }
 
 export interface Projectile {

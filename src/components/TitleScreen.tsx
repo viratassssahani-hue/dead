@@ -1,6 +1,8 @@
-import React from 'react';
-import { HUMAN_CLASSES, MAP_LIST } from '../game/data';
+import React, { useState } from 'react';
+import { HUMAN_CLASSES, MAP_LIST, MAPS } from '../game/data';
+import { soundEngine } from '../game/audio';
 import { Faction, HumanClassId, MapId } from '../game/types';
+import { MiniMapPreview } from './MiniMapPreview';
 
 interface TitleScreenProps {
   faction: Faction;
@@ -37,6 +39,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   muted,
   onToggleMute,
 }) => {
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const currentMap = MAPS[mapId] ?? MAP_LIST[0];
+
+  const handlePickMap = (id: MapId) => {
+    soundEngine.unlock();
+    soundEngine.playUiSelect();
+    onSelectMap(id);
+  };
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#090d0b] text-slate-100">
       {/* Atmospheric Key Art Backdrop */}
@@ -120,14 +131,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg mb-4">
-            Pick your side and arena. Evolve as the infected apex with mutation trees or deploy as a human hunter squad—solo, online, or P2P without bots.
+            Pick your side and arena. Bosses descend every 10th round—fill your rage meter to transform into an apex boss with special moves.
           </p>
 
           {/* Faction Side Selector */}
           <div className="grid grid-cols-2 gap-2.5 max-w-lg mb-3">
             <button
               type="button"
-              onClick={() => onSelectFaction('zombie')}
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiSelect();
+                onSelectFaction('zombie');
+              }}
               className={`min-h-[58px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
                 faction === 'zombie'
                   ? 'bg-emerald-950/85 border-emerald-400 text-white shadow-[0_0_20px_rgba(16,185,129,0.2)]'
@@ -144,7 +159,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => onSelectFaction('human')}
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiSelect();
+                onSelectFaction('human');
+              }}
               className={`min-h-[58px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
                 faction === 'human'
                   ? 'bg-sky-950/85 border-sky-400 text-white shadow-[0_0_20px_rgba(56,189,248,0.2)]'
@@ -167,7 +186,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <button
                   key={cls.id}
                   type="button"
-                  onClick={() => onSelectHumanClass(cls.id)}
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playUiSelect();
+                    onSelectHumanClass(cls.id);
+                  }}
                   className={`min-h-[48px] px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
                     humanClass === cls.id
                       ? 'bg-sky-900/60 border-sky-400 text-white'
@@ -183,29 +206,51 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           )}
 
-          {/* Arena Map Picker */}
-          <div className="max-w-lg mb-4">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
-              Battlefield Map
+          {/* Complete Tactical Arena Map Selector */}
+          <div className="max-w-lg mb-4 rounded-xl border border-slate-700/75 bg-[#0b110e]/90 p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-amber-300 font-bold">
+                  Battlefield Map ({MAP_LIST.length} Arenas)
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">{currentMap.subtitle}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapModalOpen(true)}
+                className="min-h-[34px] px-3 py-1 rounded-lg border border-amber-400/50 bg-amber-950/50 text-xs font-bold text-amber-200 hover:bg-amber-900/60 cursor-pointer whitespace-nowrap"
+              >
+                All Maps ({MAP_LIST.length})
+              </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {MAP_LIST.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onSelectMap(m.id)}
-                  className={`min-h-[46px] px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                    mapId === m.id
-                      ? 'bg-amber-950/60 border-amber-400 text-amber-100'
-                      : 'bg-[#0c120f]/85 border-slate-700/60 text-slate-300 hover:border-slate-500'
-                  }`}
-                >
-                  <div className="text-xs font-bold truncate">{m.name}</div>
-                  <div className="text-[10px] text-slate-400 truncate">
-                    {m.obstacles.length} Cover
-                  </div>
-                </button>
-              ))}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="sm:col-span-1">
+                <MiniMapPreview
+                  map={currentMap}
+                  selected={true}
+                  onSelect={() => setMapModalOpen(true)}
+                />
+              </div>
+              <div className="sm:col-span-2 grid grid-cols-2 gap-1.5 max-h-[124px] overflow-y-auto pr-0.5">
+                {MAP_LIST.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handlePickMap(m.id)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                      mapId === m.id
+                        ? 'bg-amber-950/70 border-amber-400 text-amber-100'
+                        : 'bg-[#0e1511] border-slate-800 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold truncate">{m.name}</div>
+                    <div className="text-[9px] text-slate-400 truncate font-mono-num">
+                      {m.obstacles.length} Cover · {m.barrelCount} Barrels
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -234,10 +279,50 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           <p className="text-xs text-slate-400 tracking-wide font-medium font-mono-num">
             {lifetimeKills > 0 ? `${lifetimeKills.toLocaleString()} Lifetime Kills · ` : ''}
-            WASD / Left Stick Move · Mouse / Right Stick Attack · Shift Dash · 1–5 Weapons
+            WASD Move · Mouse Attack · Shift Dash · G / H Boss Specials · 1–5 Weapons
           </p>
         </div>
       </div>
+
+      {/* Full Tactical Map Selector Modal */}
+      {mapModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6">
+          <div className="w-full max-w-3xl max-h-[90dvh] flex flex-col rounded-2xl border border-slate-700/80 bg-[#0b110e] p-4 sm:p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-wide">
+                  SELECT BATTLEFIELD ARENA
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Green = Zombie Spawn · Blue = Human Spawn · Blocks = Tactical Cover
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapModalOpen(false)}
+                className="min-h-[40px] px-4 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs cursor-pointer"
+              >
+                Confirm Map
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pr-1">
+              {MAP_LIST.map((m) => (
+                <MiniMapPreview
+                  key={m.id}
+                  map={m}
+                  featured={true}
+                  selected={mapId === m.id}
+                  onSelect={() => {
+                    handlePickMap(m.id);
+                    setMapModalOpen(false);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

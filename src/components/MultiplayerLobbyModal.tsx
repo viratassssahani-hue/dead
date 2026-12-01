@@ -3,6 +3,7 @@ import { HUMAN_CLASSES, MAP_LIST } from '../game/data';
 import { multiplayerClient, RoomStateInfo } from '../game/multiplayer';
 import { BleDeviceSummary, p2pTransport } from '../game/p2p';
 import { Faction, HumanClassId, MapId } from '../game/types';
+import { MiniMapPreview } from './MiniMapPreview';
 
 interface MultiplayerLobbyModalProps {
   initialFaction: Faction;
@@ -328,24 +329,21 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {MAP_LIST.map((m) => (
-                <button
+                <div
                   key={m.id}
-                  type="button"
-                  disabled={Boolean(room && !isHost)}
-                  onClick={() => handleMapSelect(m.id)}
-                  className={`min-h-[46px] px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                    activeMapId === m.id
-                      ? 'bg-amber-950/60 border-amber-400 text-amber-100'
-                      : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
-                  } ${room && !isHost ? 'opacity-70 cursor-not-allowed' : ''}`}
+                  className={room && !isHost ? 'opacity-70 pointer-events-none' : ''}
                 >
-                  <div className="text-xs font-bold truncate">{m.name}</div>
-                  <div className="text-[10px] text-slate-400 truncate">
-                    {m.obstacles.length} Cover
-                  </div>
-                </button>
+                  <MiniMapPreview
+                    map={m}
+                    selected={activeMapId === m.id}
+                    onSelect={() => {
+                      if (room && !isHost) return;
+                      handleMapSelect(m.id);
+                    }}
+                  />
+                </div>
               ))}
             </div>
           </div>

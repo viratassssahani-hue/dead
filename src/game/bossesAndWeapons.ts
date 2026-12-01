@@ -1,8 +1,12 @@
+import { Enemy, MapId } from './types';
+
 export type BossAbilityState = {
   shieldTimer: number;
   rageTimer: number;
   cloudTimer: number;
   abilityCooldown: number;
+  telegraphTimer: number;
+  pendingAttack: Enemy['telegraphKind'];
 };
 
 const bossStates = new Map<number, BossAbilityState>();
@@ -10,7 +14,14 @@ const bossStates = new Map<number, BossAbilityState>();
 export function getBossState(id: number): BossAbilityState {
   let s = bossStates.get(id);
   if (!s) {
-    s = { shieldTimer: 0, rageTimer: 0, cloudTimer: 0, abilityCooldown: 2.2 };
+    s = {
+      shieldTimer: 0,
+      rageTimer: 0,
+      cloudTimer: 0,
+      abilityCooldown: 2.0,
+      telegraphTimer: 0,
+      pendingAttack: null,
+    };
     bossStates.set(id, s);
   }
   return s;
@@ -18,6 +29,288 @@ export function getBossState(id: number): BossAbilityState {
 
 export function clearBossState(id: number): void {
   bossStates.delete(id);
+}
+
+/**
+ * Dramatic Boss Arrival VFX rendered while e.arrivalTimer > 0.
+ * progress goes from 0 (start of drop/eruption) to 1 (boss touches down).
+ */
+export function drawBossArrivalEffect(
+  ctx: CanvasRenderingContext2D,
+  kind: 'human_commander' | 'mutation_king',
+  x: number,
+  y: number,
+  radius: number,
+  progress: number
+): void {
+  const p = Math.max(0, Math.min(1, progress));
+  const t = performance.now() * 0.01;
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (kind === 'human_commander') {
+    // Orbital Drop-Pod Reticle + Vertical Laser Beam + Shockwave
+    const ringR = radius * (2.6 - p * 1.4);
+    ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + p * 0.6})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, t * 0.4, t * 0.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Inner crimson target cross
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.15, 0, Math.PI * 2);
+    ctx.moveTo(-radius * 1.5, 0);
+    ctx.lineTo(radius * 1.5, 0);
+    ctx.moveTo(0, -radius * 1.5);
+    ctx.lineTo(0, radius * 1.5);
+    ctx.stroke();
+
+    // Orbital beam descending from sky
+    const dropY = (1 - p) * -420;
+    const beamGrad = ctx.createLinearGradient(0, dropY - 260, 0, 0);
+    beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    beamGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.45)');
+    beamGrad.addColorStop(1, 'rgba(239, 68, 68, 0.85)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(-18, dropY - 260, 36, 260 - dropY);
+
+    // Drop Pod capsule
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(-20, dropY - 26, 40, 44, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.arc(0, dropY - 24, 12 + Math.sin(t * 2) * 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Mutation King Bio-Fissure Ground Eruption
+    const crackR = radius * (1.2 + p * 1.5);
+    ctx.fillStyle = `rgba(22, 163, 74, ${0.22 + p * 0.28})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, crackR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged earth fissure lines
+    ctx.strokeStyle = '#a3e635';
+    ctx.lineWidth = 3.5;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a + 0.12) * crackR * 0.55, Math.sin(a + 0.12) * crackR * 0.55);
+      ctx.lineTo(Math.cos(a) * crackR * 1.05, Math.sin(a) * crackR * 1.05);
+      ctx.stroke();
+    }
+
+    // Erupting bio-spikes rising from center
+    ctx.fillStyle = '#4ade80';
+    for (let s = 0; s < 5; s++) {
+      const a = (s / 5) * Math.PI * 2 + t * 0.3;
+      const len = 18 + p * 28;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a - 0.25) * 10, Math.sin(a - 0.25) * 10);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.lineTo(Math.cos(a + 0.25) * 10, Math.sin(a + 0.25) * 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws clear attack telegraphs while a boss is winding up a special attack.
+ */
+export function drawBossSpecialTelegraph(
+  ctx: CanvasRenderingContext2D,
+  e: Enemy,
+  bs: BossAbilityState
+): void {
+  if (!bs.pendingAttack || bs.telegraphTimer <= 0) return;
+  const tx = e.telegraphX ?? e.x;
+  const ty = e.telegraphY ?? e.y;
+  const ang = e.telegraphAngle ?? e.angle;
+
+  ctx.save();
+  if (bs.pendingAttack === 'laser') {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 6]);
+    for (let k = -2; k <= 2; k++) {
+      const a = ang + k * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y);
+      ctx.lineTo(e.x + Math.cos(a) * 560, e.y + Math.sin(a) * 560);
+      ctx.stroke();
+    }
+  } else if (bs.pendingAttack === 'missile') {
+    for (let k = -2; k <= 2; k++) {
+      const px = tx + Math.cos(ang + k * 0.45) * (k === 0 ? 0 : 75);
+      const py = ty + Math.sin(ang + k * 0.45) * (k === 0 ? 0 : 75);
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (bs.pendingAttack === 'slam' || bs.pendingAttack === 'leap') {
+    const rad = bs.pendingAttack === 'slam' ? 185 : 155;
+    ctx.strokeStyle = e.kind === 'mutation_king' ? 'rgba(74, 222, 128, 0.85)' : 'rgba(239, 68, 68, 0.85)';
+    ctx.fillStyle = e.kind === 'mutation_king' ? 'rgba(74, 222, 128, 0.16)' : 'rgba(239, 68, 68, 0.16)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(tx, ty, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (bs.pendingAttack === 'acid_nova') {
+    ctx.strokeStyle = 'rgba(163, 230, 53, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius + 46, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (bs.pendingAttack === 'bone_fan') {
+    ctx.fillStyle = 'rgba(190, 242, 100, 0.15)';
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.arc(e.x, e.y, 380, ang - 0.42, ang + 0.42);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Renders distinct bespoke floor landmarks for ALL 7 battlefield maps.
+ */
+export function renderMapFloorDetails(
+  ctx: CanvasRenderingContext2D,
+  mapId: MapId,
+  worldW: number,
+  worldH: number
+): void {
+  const cx = worldW / 2;
+  const cy = worldH / 2;
+
+  if (mapId === 'quarantine_street') {
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.09)';
+    for (let i = -4; i <= 4; i++) {
+      ctx.fillRect(cx + i * 74 - 18, cy - 220, 36, 10);
+      ctx.fillRect(cx + i * 74 - 18, cy + 210, 36, 10);
+    }
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.08)';
+    ctx.fillRect(cx - 420, cy - 12, 840, 24);
+  } else if (mapId === 'bio_lab') {
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.16)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 175, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (mapId === 'metro_depot') {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+    ctx.lineWidth = 5;
+    for (const railY of [497, 520, 1190, 1213]) {
+      ctx.beginPath();
+      ctx.moveTo(40, railY);
+      ctx.lineTo(worldW - 40, railY);
+      ctx.stroke();
+    }
+  } else if (mapId === 'rooftop_helipad') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 210, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.font = '800 180px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('H', cx, cy + 6);
+    ctx.restore();
+  } else if (mapId === 'ancient_ruins') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.2)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 240, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 145, 0, Math.PI * 2);
+    ctx.stroke();
+    // Sun glyph rays
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 145, cy + Math.sin(a) * 145);
+      ctx.lineTo(cx + Math.cos(a) * 240, cy + Math.sin(a) * 240);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (mapId === 'bio_reactor') {
+    const pulse = 0.75 + Math.sin(performance.now() * 0.004) * 0.25;
+    ctx.save();
+    ctx.fillStyle = `rgba(34, 197, 94, ${0.12 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 220, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.28)';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([18, 12]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 220, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 115, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (mapId === 'cyber_vault') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 3;
+    // Central Hexagon Vault
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * 195;
+      const py = cy + Math.sin(a) * 195;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    // Circuit lines radiating out
+    ctx.strokeStyle = 'rgba(129, 140, 248, 0.16)';
+    for (const [dx, dy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * 195, cy + dy * 195);
+      ctx.lineTo(cx + dx * 560, cy + dy * 420);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 export function drawHumanCommander(
@@ -92,12 +385,10 @@ export function drawHumanCommander(
   ctx.fillStyle = '#1e293b';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 2;
-  // Right arm
   ctx.beginPath();
   ctx.roundRect(radius * 0.1, radius * 0.32, radius * 0.72, radius * 0.32, 5);
   ctx.fill();
   ctx.stroke();
-  // Left support arm
   ctx.beginPath();
   ctx.roundRect(radius * 0.15, -radius * 0.58, radius * 0.62, radius * 0.28, 5);
   ctx.fill();
@@ -105,17 +396,18 @@ export function drawHumanCommander(
 
   // Dual Shoulder Missile Pods
   for (const side of [-1, 1]) {
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = "#38bdf8";
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1.5;
     ctx.fillRect(-radius * 0.35, side * radius * 0.95 - 7, 18, 14);
     ctx.strokeRect(-radius * 0.35, side * radius * 0.95 - 7, 18, 14);
-    ctx.fillStyle = "#f97316";
+    ctx.fillStyle = '#f97316';
     ctx.beginPath();
     ctx.arc(-radius * 0.2, side * radius * 0.95 - 3, 2.5, 0, Math.PI * 2);
     ctx.arc(-radius * 0.2, side * radius * 0.95 + 3, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
+
   // Heavy Plasma Railgun
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(radius * 0.25, 2, radius * 1.15, 9);
@@ -123,7 +415,6 @@ export function drawHumanCommander(
   ctx.fillRect(radius * 0.35, 3.5, radius * 0.75, 5);
   ctx.fillStyle = '#94a3b8';
   ctx.fillRect(radius * 1.35, 4, 10, 4);
-  // Red laser sight dot on gun
   ctx.fillStyle = '#ef4444';
   ctx.fillRect(radius * 1.25, 1.5, 4, 2);
 
@@ -186,7 +477,6 @@ export function drawMutationKing(
   ctx.save();
   ctx.translate(x, y);
 
-  // Subtle Toxic Gas Wisps (no giant flat circle)
   if (state.cloudTimer > 0) {
     for (let i = 0; i < 6; i++) {
       const a = t * 0.6 + (i * Math.PI) / 3;
@@ -198,7 +488,6 @@ export function drawMutationKing(
     }
   }
 
-  // Jagged Rage Flames around Boss
   if (state.rageTimer > 0) {
     ctx.strokeStyle = '#a3e635';
     ctx.lineWidth = 2.5;
@@ -234,7 +523,6 @@ export function drawMutationKing(
   ctx.fill();
   ctx.stroke();
 
-  // Glowing Acid Core inside Tank
   ctx.fillStyle = '#4ade80';
   ctx.shadowColor = '#4ade80';
   ctx.shadowBlur = 12;
@@ -243,7 +531,6 @@ export function drawMutationKing(
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  // Tank nozzle cap
   ctx.fillStyle = '#334155';
   ctx.beginPath();
   ctx.arc(-radius * 0.84, -radius * 0.58, 7, 0, Math.PI * 2);
@@ -253,7 +540,6 @@ export function drawMutationKing(
   ctx.arc(-radius * 0.84, -radius * 0.58, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Massive Hulking Shoulders & Muscular Back
   ctx.fillStyle = state.rageTimer > 0 ? '#5c7c2e' : '#4d6b38';
   ctx.strokeStyle = '#1a2e05';
   ctx.lineWidth = 3;
@@ -262,17 +548,14 @@ export function drawMutationKing(
   ctx.fill();
   ctx.stroke();
 
-  // Left Muscular Arm + Spiked Bracer
   ctx.fillStyle = '#4d6b38';
   ctx.beginPath();
   ctx.ellipse(radius * 0.28, -radius * 0.82, radius * 0.52, radius * 0.34, 0.35, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  // Spiked Iron Bracer (Left)
   ctx.fillStyle = '#1e293b';
   ctx.fillRect(radius * 0.42, -radius * 0.98, 10, 18);
 
-  // RIGHT GIANT MUTATED CLAW ARM
   ctx.fillStyle = '#78716c';
   ctx.strokeStyle = '#1c1917';
   ctx.lineWidth = 2.5;
@@ -281,14 +564,12 @@ export function drawMutationKing(
   ctx.fill();
   ctx.stroke();
 
-  // Spiked Iron Bracer (Right)
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(radius * 0.48, radius * 0.5, 11, 24);
   ctx.fillStyle = '#e2e8f0';
   ctx.fillRect(radius * 0.52, radius * 0.42, 4, 6);
   ctx.fillRect(radius * 0.52, radius * 0.95, 4, 6);
 
-  // 3 Giant Bone Talons / Mutated Claws
   ctx.fillStyle = '#d6d3d1';
   ctx.strokeStyle = '#292524';
   ctx.lineWidth = 2;
@@ -302,7 +583,6 @@ export function drawMutationKing(
     ctx.stroke();
   }
 
-  // Scarred Zombie Boss Head
   ctx.fillStyle = '#718355';
   ctx.strokeStyle = '#1a2e05';
   ctx.lineWidth = 2.5;
@@ -311,7 +591,6 @@ export function drawMutationKing(
   ctx.fill();
   ctx.stroke();
 
-  // Glowing Neon-Green Eyes
   ctx.fillStyle = '#bef264';
   ctx.shadowColor = '#a3e635';
   ctx.shadowBlur = 10;
@@ -338,7 +617,7 @@ export function drawZombieMeleeWeapon(
   ctx.rotate(swing - 0.25);
 
   switch (weaponIdx) {
-    case 0: // Red Crowbar
+    case 0:
       ctx.strokeStyle = '#dc2626';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -347,7 +626,7 @@ export function drawZombieMeleeWeapon(
       ctx.quadraticCurveTo(25, 0, 23, -7);
       ctx.stroke();
       break;
-    case 1: // Baseball Bat
+    case 1:
       ctx.strokeStyle = '#d97706';
       ctx.lineWidth = 4.5;
       ctx.beginPath();
@@ -355,7 +634,7 @@ export function drawZombieMeleeWeapon(
       ctx.lineTo(22, -2);
       ctx.stroke();
       break;
-    case 2: // Spiked Bat
+    case 2:
       ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -366,7 +645,7 @@ export function drawZombieMeleeWeapon(
       ctx.fillRect(14, -7, 3, 10);
       ctx.fillRect(19, -7, 3, 10);
       break;
-    case 3: // Fire Axe
+    case 3:
       ctx.strokeStyle = '#b45309';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -378,7 +657,7 @@ export function drawZombieMeleeWeapon(
       ctx.fillStyle = '#e2e8f0';
       ctx.fillRect(16, -9, 6, 3);
       break;
-    case 4: // Sledgehammer
+    case 4:
       ctx.strokeStyle = '#a16207';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -388,19 +667,19 @@ export function drawZombieMeleeWeapon(
       ctx.fillStyle = '#475569';
       ctx.fillRect(17, -7, 7, 14);
       break;
-    case 5: // Chainsaw
+    case 5:
       ctx.fillStyle = '#f59e0b';
       ctx.fillRect(0, -4, 10, 8);
       ctx.fillStyle = '#94a3b8';
       ctx.fillRect(10, -2.5, 16, 5);
       break;
-    case 6: // Machete
+    case 6:
       ctx.fillStyle = '#78716c';
       ctx.fillRect(0, -2, 8, 4);
       ctx.fillStyle = '#cbd5e1';
       ctx.fillRect(8, -3, 17, 5);
       break;
-    case 7: // Pipe Wrench
+    case 7:
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -410,7 +689,7 @@ export function drawZombieMeleeWeapon(
       ctx.fillStyle = '#64748b';
       ctx.fillRect(16, -6, 6, 10);
       break;
-    case 8: // Shovel
+    case 8:
       ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -425,7 +704,7 @@ export function drawZombieMeleeWeapon(
       ctx.closePath();
       ctx.fill();
       break;
-    default: // Stun Baton
+    default:
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(0, -2.5, 14, 5);
       ctx.fillStyle = '#38bdf8';
@@ -440,9 +719,9 @@ export interface AnimatedWeaponRenderOpts {
   weaponId: string;
   radius: number;
   walkPhase: number;
-  swingProgress: number; // 0 = idle, >0..1 = active melee swing
+  swingProgress: number;
   swingDir: number;
-  recoilRatio: number; // 0 = idle, 1 = just fired -> decays to 0
+  recoilRatio: number;
   reloading: boolean;
   skinColor?: string;
   skinGlow?: string;
@@ -482,7 +761,6 @@ export function drawAnimatedEquippedWeapon(
   }
 
   if (isMelee) {
-    // Smooth wide cleave arc from -1.1 to +1.15 * swingDir
     const isSwinging = swingProgress > 0 && swingProgress < 1;
     const sweepAngle = isSwinging
       ? (-1.05 + swingProgress * 2.2) * swingDir
@@ -491,7 +769,6 @@ export function drawAnimatedEquippedWeapon(
     ctx.translate(radius * 0.42, radius * 0.46 + idleBob);
     ctx.rotate(sweepAngle);
 
-    // Motion blur trail during active swing
     if (isSwinging) {
       ctx.save();
       ctx.globalAlpha = (1 - swingProgress) * 0.55;
@@ -573,7 +850,7 @@ export function drawAnimatedEquippedWeapon(
       ctx.fill();
       ctx.fillStyle = '#f8fafc';
       for (let tooth = 0; tooth < 4; tooth++) {
-        const offset = ((t * 45 + tooth * 5) % 18);
+        const offset = (t * 45 + tooth * 5) % 18;
         ctx.fillRect(12 + offset, -5, 2.5, 2);
         ctx.fillRect(28 - offset, 3, 2.5, 2);
       }
@@ -582,7 +859,6 @@ export function drawAnimatedEquippedWeapon(
       ctx.fillRect(0, -3, 15, 6);
       ctx.fillStyle = hasSkin ? skinColor! : '#38bdf8';
       ctx.fillRect(15, -3, 13, 6);
-      // Electric arc crackle
       ctx.strokeStyle = '#bae6fd';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -596,7 +872,6 @@ export function drawAnimatedEquippedWeapon(
     return;
   }
 
-  // Ranged Weapons: Recoil kickback + Reload tilt + Muzzle Flash
   const kick = Math.sin(recoilRatio * Math.PI) * 6.5;
   const tilt = reloading ? -0.42 + Math.sin(t * 14) * 0.06 : -recoilRatio * 0.14;
   ctx.translate(radius * 0.35 - kick, radius * 0.32 + idleBob * 0.6);
@@ -618,9 +893,9 @@ export function drawAnimatedEquippedWeapon(
     ctx.fillStyle = hasSkin ? skinColor! : '#1e293b';
     ctx.fillRect(0, -3, 17, 6);
     ctx.fillStyle = '#64748b';
-    ctx.fillRect(17, -2, 9, 4); // suppressor/barrel
+    ctx.fillRect(17, -2, 9, 4);
     ctx.fillStyle = hasSkin ? skinGlow! : '#38bdf8';
-    ctx.fillRect(8, 2, 4, 6); // mag
+    ctx.fillRect(8, 2, 4, 6);
     barrelEnd = 26;
     flashColor = '#7dd3fc';
   } else if (weaponId === 'riot_shotgun') {
@@ -658,7 +933,6 @@ export function drawAnimatedEquippedWeapon(
     ctx.fillRect(0, -3.5, 16, 7);
     ctx.fillStyle = hasSkin ? skinColor! : '#f97316';
     ctx.fillRect(16, -2.5, 13, 5);
-    // Pilot flame at tip
     const pf = 3.5 + Math.sin(t * 28) * 1.5;
     ctx.fillStyle = '#fde047';
     ctx.beginPath();
@@ -684,7 +958,6 @@ export function drawAnimatedEquippedWeapon(
     flashColor = '#38bdf8';
   }
 
-  // Muzzle Flash Starburst right when shot fires
   if (!reloading && recoilRatio > 0.48) {
     const fScale = (recoilRatio - 0.48) / 0.52;
     ctx.save();

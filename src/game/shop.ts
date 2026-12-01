@@ -8,27 +8,33 @@ export interface SkinItem {
 }
 
 export const CHAR_SKINS: SkinItem[] = [
-  { id: 'cyber_ninja', name: 'Cyber Ninja', price: 180, color: '#0ea5e9', glow: '#38bdf8' },
-  { id: 'hazmat_suit', name: 'Hazmat Suit', price: 240, color: '#eab308', glow: '#fef08a' },
-  { id: 'crimson_knight', name: 'Crimson Knight', price: 380, color: '#b91c1c', glow: '#f87171' },
-  { id: 'void_phantom', name: 'Void Phantom', price: 520, color: '#6d28d9', glow: '#c084fc' },
-  { id: 'default', name: 'Classic', price: 0, color: '#10b981', glow: '#34d399' },
-  { id: 'cyber', name: 'Cyber Neon', price: 150, color: '#06b6d4', glow: '#22d3ee' },
-  { id: 'reaper', name: 'Blood Reaper', price: 300, color: '#ef4444', glow: '#f87171' },
-  { id: 'phantom', name: 'Void Phantom', price: 450, color: '#a855f7', glow: '#c084fc' },
-  { id: 'gold', name: 'Gold Titan', price: 700, color: '#f59e0b', glow: '#fde047' },
+  { id: 'default', name: 'Classic Survivor', price: 0, color: '#10b981', glow: '#34d399', aura: 'ring' },
+  { id: 'cyber_ninja', name: 'Cyber Ninja', price: 150, color: '#0ea5e9', glow: '#38bdf8', aura: 'electric' },
+  { id: 'cyber', name: 'Neon Cyborg', price: 180, color: '#06b6d4', glow: '#22d3ee', aura: 'electric' },
+  { id: 'hazmat_suit', name: 'Hazmat Bio-Unit', price: 220, color: '#eab308', glow: '#fef08a', aura: 'bubbles' },
+  { id: 'frost_wraith', name: 'Frost Wraith', price: 260, color: '#38bdf8', glow: '#e0f2fe', aura: 'frost' },
+  { id: 'toxic_mutant', name: 'Plague Stalker', price: 300, color: '#22c55e', glow: '#86efac', aura: 'bubbles' },
+  { id: 'reaper', name: 'Blood Reaper', price: 340, color: '#ef4444', glow: '#f87171', aura: 'orbit' },
+  { id: 'crimson_knight', name: 'Crimson Knight', price: 390, color: '#b91c1c', glow: '#fca5a5', aura: 'flame' },
+  { id: 'phantom', name: 'Shadow Wraith', price: 450, color: '#a855f7', glow: '#d8b4fe', aura: 'void' },
+  { id: 'void_phantom', name: 'Void Sovereign', price: 520, color: '#6d28d9', glow: '#c084fc', aura: 'void' },
+  { id: 'inferno_demon', name: 'Inferno Apex', price: 580, color: '#ea580c', glow: '#fdba74', aura: 'flame' },
+  { id: 'gold', name: 'Gold Titan', price: 700, color: '#f59e0b', glow: '#fde047', aura: 'sparkle' },
+  { id: 'apex_prism', name: 'Prismatic Overlord', price: 900, color: '#ec4899', glow: '#f9a8d4', aura: 'rainbow' },
 ];
 
 export const WEAPON_SKINS: SkinItem[] = [
-  { id: 'plasma_edge', name: 'Plasma Edge', price: 160, color: '#06b6d4', glow: '#67e8f9' },
-  { id: 'toxic_fang', name: 'Toxic Fang', price: 260, color: '#16a34a', glow: '#86efac' },
-  { id: 'inferno_core', name: 'Inferno Core', price: 420, color: '#ea580c', glow: '#fdba74' },
-  { id: 'royal_gold', name: 'Royal Gold', price: 550, color: '#ca8a04', glow: '#fde047' },
-  { id: 'default', name: 'Standard', price: 0, color: '#cbd5e1', glow: '#94a3b8' },
-  { id: 'plasma', name: 'Plasma Blue', price: 120, color: '#38bdf8', glow: '#7dd3fc' },
-  { id: 'toxic', name: 'Toxic Acid', price: 250, color: '#4ade80', glow: '#86efac' },
-  { id: 'crimson', name: 'Crimson Fury', price: 400, color: '#fb7185', glow: '#fda4af' },
-  { id: 'solar', name: 'Solar Gold', price: 600, color: '#facc15', glow: '#fef08a' },
+  { id: 'default', name: 'Standard Issue', price: 0, color: '#cbd5e1', glow: '#94a3b8', aura: 'ring' },
+  { id: 'plasma', name: 'Plasma Blue', price: 120, color: '#38bdf8', glow: '#7dd3fc', aura: 'electric' },
+  { id: 'plasma_edge', name: 'Plasma Edge', price: 160, color: '#06b6d4', glow: '#67e8f9', aura: 'electric' },
+  { id: 'arctic_pulse', name: 'Arctic Cryo', price: 210, color: '#7dd3fc', glow: '#e0f2fe', aura: 'frost' },
+  { id: 'toxic', name: 'Toxic Acid', price: 250, color: '#4ade80', glow: '#86efac', aura: 'bubbles' },
+  { id: 'toxic_fang', name: 'Bio-Venom Fang', price: 290, color: '#16a34a', glow: '#bbf7d0', aura: 'bubbles' },
+  { id: 'crimson', name: 'Crimson Fury', price: 400, color: '#fb7185', glow: '#fda4af', aura: 'flame' },
+  { id: 'inferno_core', name: 'Inferno Core', price: 440, color: '#ea580c', glow: '#fdba74', aura: 'flame' },
+  { id: 'royal_gold', name: 'Royal Gold', price: 550, color: '#ca8a04', glow: '#fde047', aura: 'sparkle' },
+  { id: 'solar', name: 'Solar Sovereign', price: 620, color: '#facc15', glow: '#fef08a', aura: 'sparkle' },
+  { id: 'obsidian_neon', name: 'Void Obsidian', price: 750, color: '#9333ea', glow: '#e879f9', aura: 'void' },
 ];
 
 export interface ShopState {

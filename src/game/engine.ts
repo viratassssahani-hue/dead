@@ -1,11 +1,21 @@
-import { bossTransform, drawZombieVariantSkin } from './bossTransform';
 import {
+  bossTransform,
+  drawHumanVariantGear,
+  drawPlayerSkinModelAccents,
+  drawZombieVariantSkin,
+} from './bossTransform';
+import {
+  clearBossState,
   drawAnimatedEquippedWeapon,
+  drawBossArrivalEffect,
+  drawBossSpecialTelegraph,
   drawHumanCommander,
   drawMutationKing,
   drawZombieMeleeWeapon,
   getBossState,
+  renderMapFloorDetails,
 } from './bossesAndWeapons';
+import { drawSkinAura } from './skinFx';
 import { shopStore } from './shop';
 import { achievementStore } from './achievements';
 import { soundEngine } from './audio';
@@ -449,7 +459,10 @@ export class DeadReignEngine {
       this.remotePlayers.clear();
     }
 
-    this.wave = 1; this.bossSpawnedWave = 0; this.bossComboStep = 0;
+    this.wave = 1;
+    this.bossSpawnedWave = 0;
+    this.bossComboStep = 0;
+    bossTransform.reset();
     this.kills = 0;
     this.score = 0;
     this.level = 1;
@@ -874,54 +887,149 @@ export class DeadReignEngine {
       this.cam.shake = Math.max(this.cam.shake, 18);
       soundEngine.playBossTransform();
       if (this.faction === 'zombie') {
-        this.spawnRing(this.player.x, this.player.y, 200, '#4ade80');
-        this.spawnBurst(this.player.x, this.player.y, 32, '#a3e635', 340, 0.6);
+        this.spawnRing(this.player.x, this.player.y, 220, '#4ade80');
+        this.spawnBurst(this.player.x, this.player.y, 34, '#a3e635', 350, 0.6);
         this.spawnFloatingText(this.player.x, this.player.y - 52, '👑 MUTATION KING (60s)!', '#4ade80', 1.35);
       } else {
-        this.spawnRing(this.player.x, this.player.y, 200, '#ef4444');
-        this.spawnBurst(this.player.x, this.player.y, 32, '#38bdf8', 340, 0.6);
+        this.spawnRing(this.player.x, this.player.y, 220, '#ef4444');
+        this.spawnBurst(this.player.x, this.player.y, 34, '#38bdf8', 350, 0.6);
         this.spawnFloatingText(this.player.x, this.player.y - 52, '👑 ELITE COMMANDER (60s)!', '#38bdf8', 1.35);
       }
       return;
     }
 
-    // While in 60s Boss Form, tapping the button unleashes Boss Special Attacks!
+    // Move 1 while transformed: Toxic Ground Slam (Zombie) / Orbital Missile Barrage (Human)
     if (bossTransform.isActive() && bossTransform.specialCooldown <= 0) {
-      bossTransform.specialCooldown = 2.8;
-      this.cam.shake = Math.max(this.cam.shake, 15);
+      bossTransform.triggerSpecial1();
+      this.cam.shake = Math.max(this.cam.shake, 16);
       if (this.faction === 'zombie') {
-        // ZOMBIE BOSS ATTACK: Toxic Slam + Mutant Claw Shockwave
-        soundEngine.playWeapon('bio_scattergun');
-        soundEngine.playExplosion();
-        this.spawnRing(this.player.x, this.player.y, 230, '#4ade80');
-        this.spawnBurst(this.player.x, this.player.y, 34, '#22c55e', 360, 0.55);
-        this.spawnFloatingText(this.player.x, this.player.y - 45, 'TOXIC SLAM!', '#a3e635', 1.25);
-        for (const e of this.enemies) {
+        soundEngine.playBossSpecial('slam');
+        this.spawnRing(this.player.x, this.player.y, 250, '#4ade80');
+        this.spawnRing(this.player.x, this.player.y, 140, '#bef264');
+        this.spawnBurst(this.player.x, this.player.y, 36, '#22c55e', 380, 0.55);
+        this.spawnFloatingText(this.player.x, this.player.y - 46, '💥 TOXIC GROUND SLAM!', '#a3e635', 1.25);
+        for (let a = 0; a < 3; a++) {
+          const ang = this.player.angle + (a - 1) * 0.7;
+          this.spawnAcidPool(
+            this.player.x + Math.cos(ang) * 95,
+            this.player.y + Math.sin(ang) * 95,
+            56,
+            26,
+            4.5
+          );
+        }
+        for (const e of [...this.enemies]) {
           const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-          if (d < 235) {
-            e.hp -= 160;
-            e.hitFlash = 0.2;
+          if (d < 255) {
             const ang = Math.atan2(e.y - this.player.y, e.x - this.player.x);
-            e.x += Math.cos(ang) * 45;
-            e.y += Math.sin(ang) * 45;
+            e.state = 'stunned';
+            e.stateTimer = 1.2;
+            this.damageEnemy(e, 185, Math.cos(ang) * 420, Math.sin(ang) * 420, true, true);
           }
         }
       } else {
-        // HUMAN BOSS ATTACK: Grenade Barrage + Hex Shield Mode
-        bossTransform.shieldTimer = 4.5;
-        soundEngine.playWeapon('spine_railgun');
-        soundEngine.playExplosion();
-        this.spawnRing(this.player.x, this.player.y, 250, '#f97316');
-        this.spawnRing(this.player.x, this.player.y, 90, '#38bdf8');
-        this.spawnBurst(this.player.x, this.player.y, 36, '#ef4444', 380, 0.55);
-        this.spawnFloatingText(this.player.x, this.player.y - 45, 'GRENADE BARRAGE + SHIELD!', '#38bdf8', 1.25);
-        for (const e of this.enemies) {
-          const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-          if (d < 255) {
-            e.hp -= 155;
-            e.hitFlash = 0.2;
+        soundEngine.playBossSpecial('missile');
+        this.spawnRing(this.player.x, this.player.y, 180, '#f97316');
+        this.spawnBurst(this.player.x, this.player.y, 26, '#fb923c', 320, 0.45);
+        this.spawnFloatingText(this.player.x, this.player.y - 46, '🚀 MISSILE BARRAGE!', '#f97316', 1.25);
+        for (let k = -3; k <= 3; k++) {
+          const a = this.player.angle + k * 0.16;
+          this.projectiles.push({
+            id: this.nextId++,
+            fromPlayer: true,
+            ownerTeam: 'human',
+            x: this.player.x + Math.cos(a) * 28,
+            y: this.player.y + Math.sin(a) * 28,
+            vx: Math.cos(a) * 860,
+            vy: Math.sin(a) * 860,
+            radius: 7,
+            damage: 95,
+            life: 1.0,
+            maxLife: 1.0,
+            pierceLeft: 2,
+            hitEnemyIds: [],
+            color: '#fef08a',
+            trailColor: '#f97316',
+            kind: 'spine',
+            knockback: 280,
+          });
+        }
+        for (const e of [...this.enemies]) {
+          if (Math.hypot(e.x - this.player.x, e.y - this.player.y) < 195) {
+            this.damageEnemy(e, 110, 0, 0, true, false);
           }
         }
+      }
+    }
+  }
+
+  public triggerBossSpecial2(): void {
+    if (this.phase !== 'PLAYING') return;
+    if (!bossTransform.isActive() || bossTransform.special2Cooldown > 0) return;
+
+    bossTransform.triggerSpecial2();
+    this.cam.shake = Math.max(this.cam.shake, 14);
+    if (this.faction === 'zombie') {
+      // Move 2: Apex Spore Nova + Plague Rage
+      bossTransform.rageTimer = 5.0;
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 25);
+      soundEngine.playBossSpecial('nova');
+      soundEngine.playBossSpecial('roar');
+      this.spawnRing(this.player.x, this.player.y, 210, '#86efac');
+      this.spawnBurst(this.player.x, this.player.y, 32, '#4ade80', 340, 0.55);
+      this.spawnFloatingText(this.player.x, this.player.y - 48, '☣ SPORE NOVA + RAGE!', '#4ade80', 1.25);
+      for (let k = 0; k < 12; k++) {
+        const a = (Math.PI * 2 * k) / 12;
+        this.projectiles.push({
+          id: this.nextId++,
+          fromPlayer: true,
+          ownerTeam: 'zombie',
+          x: this.player.x + Math.cos(a) * 24,
+          y: this.player.y + Math.sin(a) * 24,
+          vx: Math.cos(a) * 620,
+          vy: Math.sin(a) * 620,
+          radius: 7,
+          damage: 78,
+          life: 0.95,
+          maxLife: 0.95,
+          pierceLeft: 2,
+          hitEnemyIds: [],
+          color: '#bef264',
+          trailColor: '#22c55e',
+          kind: 'acid',
+          knockback: 180,
+          appliesAcid: true,
+        });
+      }
+    } else {
+      // Move 2: Reflective Hex Shield + 360 Laser Nova
+      bossTransform.shieldTimer = 5.0;
+      soundEngine.playBossSpecial('shield');
+      soundEngine.playBossSpecial('laser');
+      this.spawnRing(this.player.x, this.player.y, 200, '#38bdf8');
+      this.spawnBurst(this.player.x, this.player.y, 28, '#7dd3fc', 320, 0.5);
+      this.spawnFloatingText(this.player.x, this.player.y - 48, '🛡 HEX SHIELD + LASER NOVA!', '#38bdf8', 1.25);
+      for (let k = 0; k < 12; k++) {
+        const a = (Math.PI * 2 * k) / 12;
+        this.projectiles.push({
+          id: this.nextId++,
+          fromPlayer: true,
+          ownerTeam: 'human',
+          x: this.player.x + Math.cos(a) * 24,
+          y: this.player.y + Math.sin(a) * 24,
+          vx: Math.cos(a) * 1150,
+          vy: Math.sin(a) * 1150,
+          radius: 5.5,
+          damage: 85,
+          life: 0.7,
+          maxLife: 0.7,
+          pierceLeft: 3,
+          hitEnemyIds: [],
+          color: '#e0f2fe',
+          trailColor: '#38bdf8',
+          kind: 'spine',
+          knockback: 220,
+        });
       }
     }
   }
@@ -1015,15 +1123,20 @@ export class DeadReignEngine {
 
     this.waveRemainingToSpawn = 5 + waveNum * 2;
     this.waveSpawnTimer = 0.25; // Action starts immediately in Round 1!
-    this.waveBanner =
-      this.faction === 'zombie'
-        ? waveNum % 3 === 0
+    const isBossWave = waveNum % 10 === 0;
+    const isEliteWave = !isBossWave && waveNum % 5 === 0;
+    this.waveBanner = isBossWave
+      ? this.faction === 'zombie'
+        ? `⚠️ BOSS ROUND ${waveNum} · ELITE COMMANDER`
+        : `⚠️ BOSS ROUND ${waveNum} · MUTATION KING`
+      : isEliteWave
+        ? this.faction === 'zombie'
           ? `Round ${waveNum} · Exterminator Squad`
-          : `Round ${waveNum} · Hunter Raid`
-        : waveNum % 3 === 0
-          ? `Round ${waveNum} · Alpha Horde`
+          : `Round ${waveNum} · Alpha Brute Pack`
+        : this.faction === 'zombie'
+          ? `Round ${waveNum} · Hunter Raid`
           : `Round ${waveNum} · Outbreak Surge`;
-    this.waveBannerTimer = 2.4;
+    this.waveBannerTimer = isBossWave ? 3.4 : 2.4;
     soundEngine.playWaveStart();
 
     if (this.isMultiplayer && this.isHost) {
@@ -1051,7 +1164,13 @@ export class DeadReignEngine {
       this.spawnBarrels(mapSpec.barrelCount);
     }
 
-    if (waveNum % 3 === 0) {
+    if (isEliteWave) {
+      this.spawnEnemy(this.faction === 'human' ? 'feral_brute' : 'exterminator');
+    }
+
+    // Boss spawns every 10th round with full arrival animation & sound
+    if (isBossWave) {
+      this.bossSpawnedWave = waveNum;
       this.spawnEnemy(this.faction === 'human' ? 'mutation_king' : 'human_commander');
     }
   }
@@ -1354,8 +1473,14 @@ export class DeadReignEngine {
       }
     } else {
       const frenzySpeedBoost = p.frenzyTimer > 0 ? 1.15 : 1;
-      const targetVx = this.input.moveX * this.stats.moveSpeed * frenzySpeedBoost;
-      const targetVy = this.input.moveY * this.stats.moveSpeed * frenzySpeedBoost;
+      const bossSpeedBoost =
+        bossTransform.isActive()
+          ? bossTransform.rageTimer > 0
+            ? 1.32
+            : 1.18
+          : 1;
+      const targetVx = this.input.moveX * this.stats.moveSpeed * frenzySpeedBoost * bossSpeedBoost;
+      const targetVy = this.input.moveY * this.stats.moveSpeed * frenzySpeedBoost * bossSpeedBoost;
       const accel = Math.min(1, dt * 16);
       p.vx += (targetVx - p.vx) * accel;
       p.vy += (targetVy - p.vy) * accel;
@@ -1402,9 +1527,10 @@ export class DeadReignEngine {
       p.squash = 1.22;
       soundEngine.playWeapon(spec.id);
 
-      const effectiveArc = spec.spread * this.stats.meleeArcMult;
+      const bossMeleeBoost = bossTransform.isActive() ? 1.45 : 1;
+      const effectiveArc = spec.spread * this.stats.meleeArcMult * (bossTransform.isActive() ? 1.2 : 1);
       const effectiveRange = spec.range * (0.95 + this.stats.meleeArcMult * 0.08);
-      const baseDamage = spec.damage * this.stats.meleeDamageMult;
+      const baseDamage = spec.damage * this.stats.meleeDamageMult * bossMeleeBoost;
 
       this.slashEffects.push({
         x: p.x,
@@ -1543,7 +1669,7 @@ export class DeadReignEngine {
             : spec.id === 'acid_spitter' || spec.id === 'pyro_thrower'
               ? 5.5
               : 4,
-        damage: spec.damage * this.stats.rangedDamageMult,
+        damage: spec.damage * this.stats.rangedDamageMult * (bossTransform.isActive() ? 1.45 : 1),
         life,
         maxLife: life,
         pierceLeft: spec.pierce + this.stats.bonusPierce,
@@ -1706,6 +1832,21 @@ export class DeadReignEngine {
     };
 
     const s = specs[kind];
+    const isBoss = kind === 'human_commander' || kind === 'mutation_king';
+    if (isBoss) {
+      soundEngine.playBossArrival(kind === 'mutation_king');
+      this.cam.shake = Math.max(this.cam.shake, 15);
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 60,
+        kind === 'mutation_king'
+          ? '⚠️ BOSS ARRIVAL: MUTATION KING!'
+          : '⚠️ BOSS ARRIVAL: ELITE COMMANDER!',
+        kind === 'mutation_king' ? '#4ade80' : '#ef4444',
+        1.4
+      );
+    }
+
     this.enemies.push({
       id: this.nextId++,
       kind,
@@ -1732,6 +1873,8 @@ export class DeadReignEngine {
       xpValue: s.xp,
       scoreValue: s.score,
       label: s.label,
+      arrivalTimer: isBoss ? 1.6 : 0,
+      arrivalDuration: isBoss ? 1.6 : 0,
     });
   }
 
@@ -1911,147 +2054,198 @@ export class DeadReignEngine {
         }
       }
     }
-    // BOSS_MULTI_ATTACK
-    for (const e of this.enemies) {
-      if ((e.kind as string) === "human_commander" || (e.kind as string) === "mutation_king") {
-        const bs = getBossState(e.id);
-        bs.abilityCooldown -= dt;
-        if (bs.abilityCooldown <= 0) {
-          bs.abilityCooldown = 3.2;
-          const atkType = Math.floor(Math.random() * 4);
-          const ang = Math.atan2(this.player.y - e.y, this.player.x - e.x);
-          if ((e.kind as string) === "human_commander") {
-            if (atkType === 0) {
-              // 1. Missile Barrage (5-way spread)
-              this.spawnFloatingText(e.x, e.y - 44, "MISSILE BARRAGE!", "#f97316", 1.15);
-              for (let k = -2; k <= 2; k++) {
-                this.projectiles.push({
-                  id: this.nextId++,
-                  x: e.x, y: e.y,
-                  vx: Math.cos(ang + k * 0.22) * 520,
-                  vy: Math.sin(ang + k * 0.22) * 520,
-                  damage: 18, radius: 7, life: 1.4, maxLife: 1.4, fromPlayer: false,
-                  ownerTeam: 'human', pierceLeft: 1, hitEnemyIds: [],
-                  color: "#f97316", trailColor: "#fb923c", kind: "bullet", knockback: 25
-                });
-              }
-            } else if (atkType === 1) {
-              // 2. Laser Sweep
-              this.spawnFloatingText(e.x, e.y - 44, "LASER SWEEP!", "#38bdf8", 1.15);
-              for (let k = -3; k <= 3; k++) {
-                this.projectiles.push({
-                  id: this.nextId++,
-                  x: e.x, y: e.y,
-                  vx: Math.cos(ang + k * 0.1) * 760,
-                  vy: Math.sin(ang + k * 0.1) * 760,
-                  damage: 14, radius: 5, life: 1.0, maxLife: 1.0, fromPlayer: false,
-                  ownerTeam: 'human', pierceLeft: 1, hitEnemyIds: [],
-                  color: "#38bdf8", trailColor: "#7dd3fc", kind: "bullet", knockback: 10
-                });
-              }
-            } else if (atkType === 2) {
-              // 3. Shockwave Dash
-              this.spawnFloatingText(e.x, e.y - 44, "SHOCKWAVE DASH!", "#ef4444", 1.15);
-              e.x += Math.cos(ang) * 110;
-              e.y += Math.sin(ang) * 110;
-              this.spawnRing(e.x, e.y, 130, "#ef4444");
-            } else {
-              // 4. Hex Shield Mode
-              bs.shieldTimer = 4.0;
-              this.spawnFloatingText(e.x, e.y - 44, "HEX SHIELD!", "#38bdf8", 1.15);
-            }
-          } else {
-            if (atkType === 0) {
-              // 1. Acid Spore Ring (8-way)
-              this.spawnFloatingText(e.x, e.y - 44, "ACID SPORES!", "#4ade80", 1.15);
-              for (let k = 0; k < 8; k++) {
-                const a = (Math.PI * 2 * k) / 8;
-                this.projectiles.push({
-                  id: this.nextId++,
-                  x: e.x, y: e.y,
-                  vx: Math.cos(a) * 420, vy: Math.sin(a) * 420,
-                  damage: 16, radius: 8, life: 1.3, maxLife: 1.3, fromPlayer: false,
-                  ownerTeam: 'zombie', pierceLeft: 1, hitEnemyIds: [],
-                  color: "#4ade80", trailColor: "#86efac", kind: "bullet", knockback: 15
-                });
-              }
-            } else if (atkType === 1) {
-              // 2. Bone Charge
-              this.spawnFloatingText(e.x, e.y - 44, "BONE CHARGE!", "#a3e635", 1.15);
-              e.x += Math.cos(ang) * 125;
-              e.y += Math.sin(ang) * 125;
-            } else if (atkType === 2) {
-              // 3. Toxic Slam
-              this.spawnFloatingText(e.x, e.y - 44, "TOXIC SLAM!", "#22c55e", 1.15);
-              this.spawnRing(e.x, e.y, 160, "#4ade80");
-              if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 165) {
-                this.damagePlayer(24, "Mutation King", undefined, "Toxic Slam");
-              }
-            } else {
-              // 4. Rage Cloud
-              bs.rageTimer = 4.0;
-              bs.cloudTimer = 4.0;
-              this.spawnFloatingText(e.x, e.y - 44, "RAGE CLOUD!", "#bef264", 1.15);
-            }
-          }
-        }
-      }
-    }
-    // BOSS_ABILITIES_LOOP
+    // Unified Boss Arrival & Telegraphed Special Attacks Loop
     for (const e of this.enemies) {
       if (e.kind !== 'human_commander' && e.kind !== 'mutation_king') continue;
+
+      if (e.arrivalTimer && e.arrivalTimer > 0) {
+        e.arrivalTimer = Math.max(0, e.arrivalTimer - dt);
+        if (Math.random() < 0.55) {
+          this.spawnParticle(
+            e.x + (Math.random() - 0.5) * 40,
+            e.y + (Math.random() - 0.5) * 40,
+            (Math.random() - 0.5) * 140,
+            (Math.random() - 0.5) * 140,
+            4,
+            e.kind === 'mutation_king' ? '#4ade80' : '#38bdf8',
+            0.35,
+            4
+          );
+        }
+        if (e.arrivalTimer <= 0) {
+          this.cam.shake = Math.max(this.cam.shake, 18);
+          soundEngine.playBossSpecial('slam');
+          const c = e.kind === 'mutation_king' ? '#4ade80' : '#ef4444';
+          this.spawnRing(e.x, e.y, 195, c);
+          this.spawnBurst(e.x, e.y, 34, c, 340, 0.55);
+        }
+        continue;
+      }
+
       const bs = getBossState(e.id);
       bs.shieldTimer = Math.max(0, bs.shieldTimer - dt);
       bs.rageTimer = Math.max(0, bs.rageTimer - dt);
       bs.cloudTimer = Math.max(0, bs.cloudTimer - dt);
-      bs.abilityCooldown -= dt;
 
       const dx = this.player.x - e.x;
       const dy = this.player.y - e.y;
       const dist = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
 
-      if (e.kind === 'human_commander' && bs.abilityCooldown <= 0) {
-        const roll = Math.random();
-        if (roll < 0.35) {
-          // Shield Mode
-          bs.shieldTimer = 3.2;
-          this.spawnFloatingText(e.x, e.y - 45, 'SHIELD MODE!', '#38bdf8', 1.1);
-        } else if (roll < 0.68) {
-          // Tactical Dash
-          const ang = Math.atan2(dy, dx) + (Math.random() < 0.5 ? 1.4 : -1.4);
-          e.x = Math.max(60, Math.min(WORLD_WIDTH - 60, e.x + Math.cos(ang) * 140));
-          e.y = Math.max(60, Math.min(WORLD_HEIGHT - 60, e.y + Math.sin(ang) * 140));
-          this.spawnRing(e.x, e.y, 48, '#ef4444');
-        } else {
-          // Grenade Throw AoE
-          this.spawnRing(this.player.x, this.player.y, 110, '#f97316');
-          this.spawnBurst(this.player.x, this.player.y, 20, '#ef4444', 260, 0.4);
-          if (dist < 140) this.damagePlayer(24, 'Commander Grenade');
-        }
-        bs.abilityCooldown = 4.2;
-      } else if (e.kind === 'mutation_king') {
-        if (bs.cloudTimer > 0 && dist < e.radius + 70 && Math.random() < dt * 2.5) {
+      if (e.kind === 'mutation_king') {
+        e.speed = bs.rageTimer > 0 ? 175 : 118;
+        if (bs.cloudTimer > 0 && dist < e.radius + 78 && Math.random() < dt * 2.5) {
           this.damagePlayer(6, 'Toxic Cloud');
         }
-        if (bs.abilityCooldown <= 0) {
-          const roll = Math.random();
-          if (roll < 0.35) {
-            // Toxic Slam AoE
-            this.spawnRing(e.x, e.y, 145, '#4ade80');
-            this.spawnBurst(e.x, e.y, 24, '#22c55e', 280, 0.45);
-            if (dist < 145) this.damagePlayer(28, 'Toxic Slam');
-            this.spawnFloatingText(e.x, e.y - 48, 'TOXIC SLAM!', '#4ade80', 1.15);
-          } else if (roll < 0.68) {
-            // Toxic Cloud
-            bs.cloudTimer = 4.0;
-            this.spawnFloatingText(e.x, e.y - 48, 'TOXIC CLOUD!', '#86efac', 1.1);
+      }
+
+      if (bs.pendingAttack) {
+        bs.telegraphTimer -= dt;
+        if (bs.telegraphTimer <= 0) {
+          const atk = bs.pendingAttack;
+          bs.pendingAttack = null;
+          e.telegraphKind = null;
+          const tAng = e.telegraphAngle ?? ang;
+          const tx = e.telegraphX ?? this.player.x;
+          const ty = e.telegraphY ?? this.player.y;
+
+          if (e.kind === 'human_commander') {
+            if (atk === 'missile') {
+              soundEngine.playBossSpecial('missile');
+              this.spawnFloatingText(e.x, e.y - 46, 'MISSILE BARRAGE!', '#f97316', 1.2);
+              for (let k = -2; k <= 2; k++) {
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: e.x,
+                  y: e.y,
+                  vx: Math.cos(tAng + k * 0.22) * 540,
+                  vy: Math.sin(tAng + k * 0.22) * 540,
+                  damage: 20,
+                  radius: 7.5,
+                  life: 1.45,
+                  maxLife: 1.45,
+                  fromPlayer: false,
+                  ownerTeam: 'human',
+                  pierceLeft: 1,
+                  hitEnemyIds: [],
+                  color: '#f97316',
+                  trailColor: '#fb923c',
+                  kind: 'enemy_bullet',
+                  knockback: 120,
+                });
+              }
+            } else if (atk === 'laser') {
+              soundEngine.playBossSpecial('laser');
+              this.spawnFloatingText(e.x, e.y - 46, 'HYPER-LASER SWEEP!', '#38bdf8', 1.2);
+              for (let k = -3; k <= 3; k++) {
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: e.x,
+                  y: e.y,
+                  vx: Math.cos(tAng + k * 0.11) * 790,
+                  vy: Math.sin(tAng + k * 0.11) * 790,
+                  damage: 16,
+                  radius: 5.5,
+                  life: 1.05,
+                  maxLife: 1.05,
+                  fromPlayer: false,
+                  ownerTeam: 'human',
+                  pierceLeft: 1,
+                  hitEnemyIds: [],
+                  color: '#38bdf8',
+                  trailColor: '#7dd3fc',
+                  kind: 'enemy_bullet',
+                  knockback: 80,
+                });
+              }
+            } else if (atk === 'slam') {
+              soundEngine.playBossSpecial('slam');
+              this.spawnFloatingText(e.x, e.y - 46, 'SHOCKWAVE SLAM!', '#ef4444', 1.2);
+              e.x = Math.max(70, Math.min(WORLD_WIDTH - 70, e.x + Math.cos(tAng) * 145));
+              e.y = Math.max(70, Math.min(WORLD_HEIGHT - 70, e.y + Math.sin(tAng) * 145));
+              this.cam.shake = Math.max(this.cam.shake, 12);
+              this.spawnRing(e.x, e.y, 180, '#ef4444');
+              this.spawnBurst(e.x, e.y, 26, '#f97316', 290, 0.45);
+              if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 185) {
+                this.damagePlayer(28, 'Commander Slam');
+              }
+            } else {
+              soundEngine.playBossSpecial('shield');
+              bs.shieldTimer = 4.2;
+              this.spawnFloatingText(e.x, e.y - 46, 'AEGIS HEX SHIELD!', '#38bdf8', 1.2);
+              for (let k = 0; k < 10; k++) {
+                const a = (Math.PI * 2 * k) / 10;
+                this.spawnEnemyProjectile(e.x, e.y, a, 430, 12, 1.1, '#38bdf8', 'enemy_bullet', 5);
+              }
+            }
           } else {
-            // Rage Mode
-            bs.rageTimer = 4.5;
-            e.speed = 175;
-            this.spawnFloatingText(e.x, e.y - 48, 'RAGE MODE!', '#a3e635', 1.2);
+            // Mutation King specials
+            if (atk === 'acid_nova') {
+              soundEngine.playBossSpecial('nova');
+              this.spawnFloatingText(e.x, e.y - 46, 'VENOM SPORE NOVA!', '#4ade80', 1.2);
+              this.spawnAcidPool(e.x, e.y, 85, 16, 4.0);
+              for (let k = 0; k < 12; k++) {
+                const a = (Math.PI * 2 * k) / 12;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: e.x,
+                  y: e.y,
+                  vx: Math.cos(a) * 440,
+                  vy: Math.sin(a) * 440,
+                  damage: 17,
+                  radius: 8,
+                  life: 1.35,
+                  maxLife: 1.35,
+                  fromPlayer: false,
+                  ownerTeam: 'zombie',
+                  pierceLeft: 1,
+                  hitEnemyIds: [],
+                  color: '#4ade80',
+                  trailColor: '#86efac',
+                  kind: 'enemy_bullet',
+                  knockback: 90,
+                });
+              }
+            } else if (atk === 'leap') {
+              soundEngine.playBossSpecial('slam');
+              this.spawnFloatingText(e.x, e.y - 46, 'TITAN LEAP SLAM!', '#a3e635', 1.25);
+              e.x = Math.max(70, Math.min(WORLD_WIDTH - 70, tx));
+              e.y = Math.max(70, Math.min(WORLD_HEIGHT - 70, ty));
+              this.cam.shake = Math.max(this.cam.shake, 13);
+              this.spawnRing(e.x, e.y, 175, '#4ade80');
+              this.spawnBurst(e.x, e.y, 28, '#22c55e', 300, 0.45);
+              if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 175) {
+                this.damagePlayer(30, 'Titan Leap Slam');
+              }
+            } else if (atk === 'bone_fan') {
+              soundEngine.playBossSpecial('missile');
+              this.spawnFloatingText(e.x, e.y - 46, 'BONE LANCE VOLLEY!', '#bef264', 1.2);
+              for (let k = -2; k <= 2; k++) {
+                this.spawnEnemyProjectile(e.x, e.y, tAng + k * 0.18, 620, 18, 1.2, '#e2e8f0', 'enemy_bullet', 6.5);
+              }
+            } else {
+              soundEngine.playBossSpecial('roar');
+              bs.rageTimer = 4.8;
+              bs.cloudTimer = 4.8;
+              this.spawnRing(e.x, e.y, 140, '#a3e635');
+              this.spawnFloatingText(e.x, e.y - 46, 'APEX PLAGUE RAGE!', '#bef264', 1.25);
+            }
           }
-          bs.abilityCooldown = 4.5;
+          bs.abilityCooldown = 2.8;
+        }
+      } else {
+        bs.abilityCooldown -= dt;
+        if (bs.abilityCooldown <= 0) {
+          const atk: Enemy['telegraphKind'] =
+            e.kind === 'human_commander'
+              ? (['missile', 'laser', 'slam', 'shield'] as const)[Math.floor(Math.random() * 4)]
+              : (['acid_nova', 'leap', 'bone_fan', 'rage'] as const)[Math.floor(Math.random() * 4)];
+          bs.pendingAttack = atk;
+          bs.telegraphTimer = atk === 'shield' || atk === 'rage' ? 0.35 : 0.62;
+          e.telegraphKind = atk;
+          e.telegraphX = this.player.x;
+          e.telegraphY = this.player.y;
+          e.telegraphAngle = ang;
         }
       }
     }
@@ -2076,6 +2270,7 @@ export class DeadReignEngine {
 
     for (let idx = this.enemies.length - 1; idx >= 0; idx--) {
       const e = this.enemies[idx];
+      if (e.arrivalTimer && e.arrivalTimer > 0) continue;
       e.hitFlash = Math.max(0, e.hitFlash - dt * 6);
       e.squash += (1 - e.squash) * Math.min(1, dt * 12);
       e.slowTimer = Math.max(0, e.slowTimer - dt);
@@ -2551,7 +2746,15 @@ export class DeadReignEngine {
     heavy: boolean,
     isMelee: boolean
   ): void {
-    e.hp -= amount;
+    if (e.arrivalTimer && e.arrivalTimer > 0) return;
+
+    let finalAmount = amount;
+    if (e.kind === 'human_commander' && getBossState(e.id).shieldTimer > 0) {
+      finalAmount = Math.max(1, amount * 0.4);
+      soundEngine.playShieldBlock();
+    }
+
+    e.hp -= finalAmount;
     e.hitFlash = 1;
     e.squash = 1.24;
     this.moveCircleWithCollisions(e, kbX * 0.045, kbY * 0.045);
@@ -2565,7 +2768,7 @@ export class DeadReignEngine {
     this.spawnFloatingText(
       e.x + (Math.random() - 0.5) * 14,
       e.y - e.radius - 6,
-      `${Math.round(amount)}`,
+      `${Math.round(finalAmount)}`,
       heavy ? '#fde047' : '#f8fafc',
       heavy ? 1.05 : 0.9
     );
@@ -2581,6 +2784,9 @@ export class DeadReignEngine {
     const idx = this.enemies.indexOf(e);
     if (idx === -1) return;
     this.enemies.splice(idx, 1);
+    if (e.kind === 'human_commander' || e.kind === 'mutation_king') {
+      clearBossState(e.id);
+    }
 
     this.kills += 1;
     this.comboCount += 1;
@@ -2598,17 +2804,32 @@ export class DeadReignEngine {
                 ? 1.25
                 : 1.0;
 
+    if (
+      this.comboCount === 5 ||
+      this.comboCount === 10 ||
+      this.comboCount === 15 ||
+      this.comboCount === 25
+    ) {
+      soundEngine.playComboMilestone(this.comboCount);
+    }
+
+    const isMajorBoss =
+      e.kind === 'exterminator' ||
+      e.kind === 'human_commander' ||
+      e.kind === 'mutation_king';
+
     this.score += Math.round(e.scoreValue * this.comboMultiplier);
     soundEngine.playHit(true);
-    this.cam.hitstop = Math.max(this.cam.hitstop, e.kind === 'exterminator' ? 0.07 : 0.03);
-    this.cam.shake = Math.max(this.cam.shake, e.kind === 'exterminator' ? 12 : 4);
-    this.spawnBurst(e.x, e.y, e.kind === 'exterminator' ? 30 : 14, '#ef4444', 240, 0.42);
+    this.cam.hitstop = Math.max(this.cam.hitstop, isMajorBoss ? 0.07 : 0.03);
+    this.cam.shake = Math.max(this.cam.shake, isMajorBoss ? 14 : 4);
+    this.spawnBurst(e.x, e.y, isMajorBoss ? 34 : 14, '#ef4444', 240, 0.42);
 
     this.checkAchievements({ killsDelta: 1, combo: this.comboCount });
 
-    const isBossKill = e.kind === 'exterminator' || e.kind === 'feral_brute';
+    const isBossKill = isMajorBoss || e.kind === 'feral_brute';
     if (
       (this.comboCount >= 5 && this.comboCount % 5 === 0) ||
+      isMajorBoss ||
       (isBossKill && this.comboCount >= 3)
     ) {
       this.triggerKillcam(e.x, e.y, `${e.label} · ${this.comboCount}x FINISHER`);
@@ -2657,6 +2878,7 @@ export class DeadReignEngine {
     if (
       this.faction === 'zombie' &&
       e.kind !== 'exterminator' &&
+      e.kind !== 'human_commander' &&
       this.allies.length < this.getMaxAllies() &&
       Math.random() < turnChance
     ) {
@@ -2667,11 +2889,12 @@ export class DeadReignEngine {
             ? 'runner'
             : 'shambler';
       this.spawnAllyUnit(e.x, e.y, 'zombie', allyKind);
+      soundEngine.playZombieTurn();
       this.spawnBurst(e.x, e.y, 10, '#4ade80', 150, 0.35);
       this.spawnFloatingText(e.x, e.y - 24, 'TURNED!', '#4ade80', 1.0);
     }
 
-    const orbCount = e.kind === 'exterminator' ? 6 : 2;
+    const orbCount = isMajorBoss ? 8 : 2;
     for (let o = 0; o < orbCount; o++) {
       this.pickups.push({
         id: this.nextId++,
@@ -2686,7 +2909,7 @@ export class DeadReignEngine {
       });
     }
 
-    if (Math.random() < 0.16 || e.kind === 'exterminator') {
+    if (Math.random() < 0.16 || isMajorBoss) {
       this.pickups.push({
         id: this.nextId++,
         kind: 'medkit',
@@ -2701,7 +2924,7 @@ export class DeadReignEngine {
     }
 
     const nextLocked = this.getWeaponOrder().find((id) => !this.weapons[id]?.unlocked);
-    if (nextLocked && (e.kind === 'exterminator' || Math.random() < 0.14)) {
+    if (nextLocked && (isMajorBoss || Math.random() < 0.14)) {
       this.pickups.push({
         id: this.nextId++,
         kind: 'weapon_crate',
@@ -2734,7 +2957,13 @@ export class DeadReignEngine {
       this.comboTimer = 0;
     }
 
-    const mitigated = Math.max(1, rawAmount * (1 - this.stats.armor));
+    const bossArmor = bossTransform.isActive() ? 0.35 : 0;
+    const hexShieldMitigation = bossTransform.isActive('human') && bossTransform.shieldTimer > 0 ? 0.65 : 0;
+    if (hexShieldMitigation > 0) {
+      soundEngine.playShieldBlock();
+    }
+    const effectiveArmor = Math.min(0.85, this.stats.armor + bossArmor + (1 - this.stats.armor - bossArmor) * hexShieldMitigation);
+    const mitigated = Math.max(1, rawAmount * (1 - effectiveArmor));
     this.stats.hp -= mitigated;
     p.hitFlash = 1;
     p.invulnTimer = isPvp ? 0.015 : 0.24;
@@ -3303,45 +3532,7 @@ export class DeadReignEngine {
     }
     ctx.stroke();
 
-    if (this.mapId === 'quarantine_street') {
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.09)';
-      for (let i = -3; i <= 3; i++) {
-        ctx.fillRect(WORLD_WIDTH / 2 + i * 64 - 16, WORLD_HEIGHT / 2 - 220, 32, 10);
-        ctx.fillRect(WORLD_WIDTH / 2 + i * 64 - 16, WORLD_HEIGHT / 2 + 210, 32, 10);
-      }
-    } else if (this.mapId === 'bio_lab') {
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.16)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 175, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
-      ctx.beginPath();
-      ctx.arc(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 90, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (this.mapId === 'metro_depot') {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-      ctx.lineWidth = 5;
-      for (const railY of [497, 520, 1190, 1213]) {
-        ctx.beginPath();
-        ctx.moveTo(40, railY);
-        ctx.lineTo(WORLD_WIDTH - 40, railY);
-        ctx.stroke();
-      }
-    } else if (this.mapId === 'rooftop_helipad') {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.arc(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 210, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-      ctx.font = '800 180px "Barlow Condensed", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('H', WORLD_WIDTH / 2, WORLD_HEIGHT / 2 + 6);
-      ctx.restore();
-    }
+    renderMapFloorDetails(ctx, this.mapId, WORLD_WIDTH, WORLD_HEIGHT);
 
     ctx.strokeStyle = mapSpec.borderColor;
     ctx.lineWidth = 6;
@@ -3363,6 +3554,9 @@ export class DeadReignEngine {
 
   private renderEnemyTelegraphs(ctx: CanvasRenderingContext2D): void {
     for (const e of this.enemies) {
+      if (e.kind === 'human_commander' || e.kind === 'mutation_king') {
+        drawBossSpecialTelegraph(ctx, e, getBossState(e.id));
+      }
       if (e.state !== 'windup') continue;
       const progress = 1 - Math.max(0, e.stateTimer / e.windupDuration);
 
@@ -3590,6 +3784,7 @@ export class DeadReignEngine {
           swingTimer: 0,
           swingDir: 1,
           allyKind: a.kind === 'trooper' ? 'shambler' : a.kind,
+          variantSeed: a.id,
         });
       }
 
@@ -3606,6 +3801,22 @@ export class DeadReignEngine {
 
   private renderEnemies(ctx: CanvasRenderingContext2D): void {
     for (const e of this.enemies) {
+      if (
+        (e.kind === 'human_commander' || e.kind === 'mutation_king') &&
+        e.arrivalTimer &&
+        e.arrivalTimer > 0
+      ) {
+        const dur = e.arrivalDuration || 1.6;
+        drawBossArrivalEffect(ctx, e.kind, e.x, e.y, e.radius, 1 - e.arrivalTimer / dur);
+        ctx.save();
+        ctx.font = '800 13px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = e.kind === 'mutation_king' ? '#4ade80' : '#38bdf8';
+        ctx.fillText('INCOMING BOSS!', e.x, e.y - e.radius - 18);
+        ctx.restore();
+        continue;
+      }
+
       const moveSpeed = Math.hypot(e.vx, e.vy);
       const walkPhase = moveSpeed > 15 ? performance.now() * 0.012 + e.id : 0;
 
@@ -3628,6 +3839,7 @@ export class DeadReignEngine {
           swingTimer: 0,
           swingDir: 1,
           allyKind: e.kind === 'feral_brute' ? 'brute' : e.kind === 'feral_runner' ? 'runner' : 'shambler',
+          variantSeed: e.id,
         });
       } else {
         if (e.kind === 'bomber') {
@@ -3673,14 +3885,29 @@ export class DeadReignEngine {
         });
       }
 
-      if (e.hp < e.maxHp || e.kind === 'exterminator') {
-        const bw = e.kind === 'exterminator' ? 56 : 30;
-        const bh = e.kind === 'exterminator' ? 6 : 4;
+      const isBossHp =
+        e.kind === 'exterminator' ||
+        e.kind === 'human_commander' ||
+        e.kind === 'mutation_king';
+      if (e.hp < e.maxHp || isBossHp) {
+        const bw = isBossHp ? 64 : 30;
+        const bh = isBossHp ? 7 : 4;
         const pct = Math.max(0, e.hp / e.maxHp);
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillStyle = 'rgba(0,0,0,0.72)';
         ctx.fillRect(e.x - bw / 2, e.y - e.radius - 14, bw, bh);
-        ctx.fillStyle = e.kind === 'exterminator' ? '#f43f5e' : '#ef4444';
+        ctx.fillStyle =
+          e.kind === 'mutation_king'
+            ? '#4ade80'
+            : isBossHp
+              ? '#f43f5e'
+              : '#ef4444';
         ctx.fillRect(e.x - bw / 2, e.y - e.radius - 14, bw * pct, bh);
+        if (e.kind === 'human_commander' || e.kind === 'mutation_king') {
+          ctx.fillStyle = '#fef08a';
+          ctx.font = '800 11px "Barlow Condensed", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(e.label.toUpperCase(), e.x, e.y - e.radius - 18);
+        }
       }
 
       if (e.state === 'stunned') {
@@ -3803,6 +4030,7 @@ export class DeadReignEngine {
         reloading: isReloading,
         wSkinColor: wSkin.id !== 'default' ? wSkin.color : undefined,
         wSkinGlow: wSkin.id !== 'default' ? wSkin.glow : undefined,
+        skinId: cSkin.id,
       });
     } else {
       const cls = HUMAN_CLASSES[this.humanClass] ?? HUMAN_CLASSES.scout;
@@ -3824,25 +4052,33 @@ export class DeadReignEngine {
         reloading: isReloading,
         wSkinColor: wSkin.id !== 'default' ? wSkin.color : undefined,
         wSkinGlow: wSkin.id !== 'default' ? wSkin.glow : undefined,
+        skinId: cSkin.id,
       });
     }
 
     if (cSkin.id !== 'default') {
-      ctx.save();
-      ctx.strokeStyle = cSkin.glow;
-      ctx.lineWidth = 2.5;
-      ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      drawSkinAura(ctx, p.x, p.y, p.radius, cSkin);
     }
 
     // PLAYER_BOSS_RENDER
     if (bossTransform.isActive('zombie')) {
-      drawMutationKing(ctx, p.x, p.y, p.angle, p.radius * 1.45, { shieldTimer: 0, rageTimer: 1, cloudTimer: 1, abilityCooldown: 0 });
+      drawMutationKing(ctx, p.x, p.y, p.angle, p.radius * 1.45, {
+        shieldTimer: 0,
+        rageTimer: bossTransform.rageTimer > 0 ? 1 : 0.4,
+        cloudTimer: 1,
+        abilityCooldown: 0,
+        telegraphTimer: 0,
+        pendingAttack: null,
+      });
     } else if (bossTransform.isActive('human')) {
-      drawHumanCommander(ctx, p.x, p.y, p.angle, p.radius * 1.4, { shieldTimer: bossTransform.shieldTimer, rageTimer: 0, cloudTimer: 0, abilityCooldown: 0 });
+      drawHumanCommander(ctx, p.x, p.y, p.angle, p.radius * 1.4, {
+        shieldTimer: bossTransform.shieldTimer,
+        rageTimer: 0,
+        cloudTimer: 0,
+        abilityCooldown: 0,
+        telegraphTimer: 0,
+        pendingAttack: null,
+      });
     }
 
     // Reload progress arc around player
@@ -3892,6 +4128,7 @@ export class DeadReignEngine {
       reloading?: boolean;
       wSkinColor?: string;
       wSkinGlow?: string;
+      skinId?: string;
     }
   ): void {
     const {
@@ -3913,6 +4150,7 @@ export class DeadReignEngine {
       reloading = false,
       wSkinColor,
       wSkinGlow,
+      skinId = 'default',
     } = opts;
     const stride = Math.sin(walkPhase) * 6.5;
 
@@ -3942,13 +4180,10 @@ export class DeadReignEngine {
     ctx.roundRect(-stride - 5, radius * 0.68 - 6, 10, 6, 3);
     ctx.fill();
 
-    if (weaponKind === 'pyro' || weaponKind === 'pyro_thrower') {
-      ctx.fillStyle = '#b91c1c';
-      ctx.fillRect(-radius - 4, -9, 7, 7);
-      ctx.fillRect(-radius - 4, 2, 7, 7);
-    } else if (weaponKind === 'exterminator') {
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(-radius - 6, -15, 10, 30);
+    if (!isLocalPlayer) {
+      drawHumanVariantGear(ctx, weaponKind, radius);
+    } else if (skinId !== 'default') {
+      drawPlayerSkinModelAccents(ctx, skinId, radius, false);
     }
 
     ctx.fillStyle = hitFlash > 0 ? '#ffffff' : jacketColor;
@@ -4028,6 +4263,8 @@ export class DeadReignEngine {
       reloading?: boolean;
       wSkinColor?: string;
       wSkinGlow?: string;
+      skinId?: string;
+      variantSeed?: number;
       allyKind?: 'shambler' | 'runner' | 'brute';
     }
   ): void {
@@ -4049,6 +4286,8 @@ export class DeadReignEngine {
       reloading = false,
       wSkinColor,
       wSkinGlow,
+      skinId = 'default',
+      variantSeed,
       allyKind,
     } = opts;
     const stride = Math.sin(walkPhase) * (isPlayer ? 8 : 6);
@@ -4083,13 +4322,13 @@ export class DeadReignEngine {
           ? shopStore.getActiveCharSkin().color
           : isPlayer
             ? frenzy
-            ? '#84cc16'
-            : '#65a30d'
-          : allyKind === 'brute'
-            ? '#4d7c0f'
-            : allyKind === 'runner'
-              ? '#65a30d'
-              : '#4b6b28';
+              ? '#84cc16'
+              : '#65a30d'
+            : allyKind === 'brute'
+              ? '#4d7c0f'
+              : allyKind === 'runner'
+                ? '#65a30d'
+                : '#4b6b28';
 
     const coatColor =
       hitFlash > 0
@@ -4170,6 +4409,12 @@ export class DeadReignEngine {
       ctx.lineTo(-10, -radius * 1.25);
       ctx.lineTo(-7, -radius * 0.72);
       ctx.fill();
+    }
+
+    if (!isPlayer && variantSeed !== undefined) {
+      drawZombieVariantSkin(ctx, variantSeed, radius);
+    } else if (isPlayer && skinId !== 'default') {
+      drawPlayerSkinModelAccents(ctx, skinId, radius, true);
     }
 
     if (weapon) {

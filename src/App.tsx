@@ -286,6 +286,10 @@ export default function App() {
         engine.sendQuickPing(
           hudRef.current.faction === 'zombie' ? 'Swarm here!' : 'Need backup!'
         );
+      } else if (e.code === 'KeyG') {
+        engine.triggerBossUlt();
+      } else if (e.code === 'KeyH') {
+        engine.triggerBossSpecial2();
       }
     };
 
@@ -464,6 +468,7 @@ export default function App() {
             onDash={() => engineRef.current?.triggerDash()}
             onReload={() => engineRef.current?.triggerReload()}
             onBossUlt={() => engineRef.current?.triggerBossUlt()}
+            onBossSpecial2={() => engineRef.current?.triggerBossSpecial2()}
           />
         </>
       )}
