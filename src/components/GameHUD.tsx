@@ -280,7 +280,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       </div>
 
       {/* Bottom-Center: Single Merged Weapon Box (Tap to Switch, ▲ for List) */}
-      <div className="flex flex-col items-center gap-1 pb-0.5">
+      <div className={`flex flex-col items-center gap-1 pb-0.5 ${showTouchControls ? 'hidden' : ''}`}>
         {weaponPickerOpen && (
           <div className="pointer-events-auto flex items-center gap-1 bg-[#0b100d]/95 border border-slate-700/80 rounded-lg p-1 shadow-xl">
             {hud.weapons.map((ws) => {

@@ -51,7 +51,7 @@ export const QuickWeaponBar: React.FC<QuickWeaponBarProps> = ({
   };
 
   return (
-    <div className="pointer-events-none fixed bottom-2 inset-x-0 z-30 flex items-center justify-center gap-3 px-4">
+    <div className="pointer-events-none fixed bottom-1 inset-x-0 z-30 flex items-center justify-center gap-1.5 px-2">
       {/* MELEE SLOT */}
       <button
         type="button"
@@ -60,19 +60,19 @@ export const QuickWeaponBar: React.FC<QuickWeaponBarProps> = ({
           e.stopPropagation();
           cycleCategory(meleeList, isMeleeActive);
         }}
-        className={`pointer-events-auto flex items-center gap-2 rounded-xl border-2 px-4 py-2 shadow-lg active:scale-95 transition cursor-pointer select-none ${
+        className={`pointer-events-auto flex items-center gap-1 rounded-md border px-1.5 py-0.5 shadow-md active:scale-95 transition cursor-pointer select-none ${
           isMeleeActive
             ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
             : 'bg-slate-900/90 border-slate-600 text-slate-200'
         }`}
       >
-        <span className="text-base">⚔️</span>
+        <span className="text-[11px]">⚔️</span>
         <div className="text-left leading-tight">
-          <div className="text-[10px] font-black uppercase tracking-wider opacity-80">
-            MELEE ({meleeList.length})
+          <div className="text-[7px] font-black uppercase tracking-wide opacity-80">
+            MELEE {meleeList.length}
           </div>
-          <div className="text-xs font-extrabold truncate max-w-[110px]">
-            {currentMelee ? WEAPONS[currentMelee.id]?.name || currentMelee.id : 'None'}
+          <div className="text-[9px] font-extrabold truncate max-w-[72px]">
+            {currentMelee ? WEAPONS[currentMelee.id]?.shortName || currentMelee.id : 'None'}
           </div>
         </div>
       </button>
@@ -85,20 +85,20 @@ export const QuickWeaponBar: React.FC<QuickWeaponBarProps> = ({
           e.stopPropagation();
           cycleCategory(gunList, isGunActive);
         }}
-        className={`pointer-events-auto flex items-center gap-2 rounded-xl border-2 px-4 py-2 shadow-lg active:scale-95 transition cursor-pointer select-none ${
+        className={`pointer-events-auto flex items-center gap-1 rounded-md border px-1.5 py-0.5 shadow-md active:scale-95 transition cursor-pointer select-none ${
           isGunActive
             ? 'bg-rose-500/95 border-rose-200 text-white'
             : 'bg-slate-900/90 border-slate-600 text-slate-200'
         }`}
       >
-        <span className="text-base">🔫</span>
+        <span className="text-[11px]">🔫</span>
         <div className="text-left leading-tight">
-          <div className="text-[10px] font-black uppercase tracking-wider opacity-80">
-            GUN ({gunList.length})
+          <div className="text-[7px] font-black uppercase tracking-wide opacity-80">
+            GUN {gunList.length}
           </div>
-          <div className="text-xs font-extrabold truncate max-w-[110px]">
+          <div className="text-[9px] font-extrabold truncate max-w-[72px]">
             {currentGun
-              ? `${WEAPONS[currentGun.id]?.name || currentGun.id} · ${currentGun.reloading ? 'RLD' : currentGun.ammo}`
+              ? `${WEAPONS[currentGun.id]?.shortName || currentGun.id} · ${currentGun.reloading ? 'RLD' : currentGun.ammo}`
               : 'Locked'}
           </div>
         </div>
