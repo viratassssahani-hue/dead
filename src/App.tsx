@@ -13,6 +13,7 @@ import { GameOverModal, PauseModal } from './components/PauseAndGameOverModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ShopModal } from './components/ShopModal';
 import { shopStore } from './game/shop';
+import { bossTransform } from './game/bossTransform';
 import { achievementStore } from './game/achievements';
 import { soundEngine } from './game/audio';
 import { createInitialMutations, WEAPONS, ZOMBIE_WEAPON_ORDER } from './game/data';
@@ -103,6 +104,7 @@ export default function App() {
   useEffect(() => {
     if (hud.kills > prevKillsRef.current) {
       shopStore.addCoins((hud.kills - prevKillsRef.current) * 10);
+      bossTransform.addKills(hud.kills - prevKillsRef.current);
     }
     prevKillsRef.current = hud.kills;
   }, [hud.kills]);
@@ -455,6 +457,7 @@ export default function App() {
           onDash={() => engineRef.current?.triggerDash()}
           onReload={() => engineRef.current?.triggerReload()}
           onCombo={() => engineRef.current?.triggerCombo()}
+          onBossUlt={() => engineRef.current?.triggerBossUlt()}
         />
       )}
 

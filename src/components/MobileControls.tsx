@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { bossTransform } from '../game/bossTransform';
 
 interface MobileControlsProps {
   dashCooldownRatio: number;
@@ -7,6 +8,7 @@ interface MobileControlsProps {
   onDash: () => void;
   onReload: () => void;
   onCombo: () => void;
+  onBossUlt?: () => void;
 }
 
 interface FloatingStickState {
@@ -27,9 +29,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onDash,
   onReload,
   onCombo,
+  onBossUlt,
 }) => {
   const leftZoneRef = useRef<HTMLDivElement>(null);
   const rightZoneRef = useRef<HTMLDivElement>(null);
+  const [boss, setBoss] = useState(() => bossTransform.getSnapshot());
+
+  useEffect(() => bossTransform.subscribe(() => setBoss(bossTransform.getSnapshot())), []);
 
   const [leftStick, setLeftStick] = useState<FloatingStickState>({
     active: false,
@@ -119,6 +125,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   };
 
   const dashReady = dashCooldownRatio <= 0.01;
+  const chargePct = Math.min(100, Math.round((boss.killsCharge / boss.maxCharge) * 100));
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex items-end justify-between px-3 sm:px-6 pb-2">
@@ -157,8 +164,38 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </span>
       </div>
 
-      {/* Right Shoot Cluster: COMBO, RLD, DASH arranged in an arc around Aim & Fire */}
-      <div className="relative w-44 h-44 sm:w-48 sm:h-48 flex items-end justify-end">
+      {/* Right Shoot Cluster */}
+      <div className="relative w-48 h-48 flex items-end justify-end">
+        {/* 200-Kill Boss Transformation / Boss Special Attack Button */}
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onBossUlt?.();
+          }}
+          className={`pointer-events-auto absolute -top-12 right-2 z-30 overflow-hidden rounded-full border-2 px-3 py-1.5 text-[10px] font-black shadow-lg active:scale-95 transition cursor-pointer ${
+            boss.activeTimer > 0
+              ? 'bg-gradient-to-r from-lime-400 to-emerald-500 border-lime-200 text-slate-950 animate-pulse'
+              : boss.ready
+                ? 'bg-gradient-to-r from-rose-500 to-amber-400 border-amber-200 text-slate-950 animate-bounce'
+                : 'bg-slate-950/90 border-purple-500/60 text-purple-200'
+          }`}
+        >
+          {boss.activeTimer <= 0 && !boss.ready && (
+            <div
+              className="absolute inset-y-0 left-0 bg-purple-600/45"
+              style={{ width: `${chargePct}%` }}
+            />
+          )}
+          <span className="relative z-10">
+            {boss.activeTimer > 0
+              ? `👑 BOSS ATK (${boss.activeTimer}s)`
+              : boss.ready
+                ? '🔥 TRANSFORM BOSS!'
+                : `⚡ BOSS ${boss.killsCharge}/${boss.maxCharge}`}
+          </span>
+        </button>
+
         {/* Top-Right of Shoot Stick: COMBO */}
         <button
           type="button"
@@ -178,19 +215,19 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             e.preventDefault();
             onReload();
           }}
-          className="pointer-events-auto absolute top-8 left-2 z-30 w-12 h-12 rounded-full bg-slate-900/90 border-2 border-sky-400/80 text-[10px] font-extrabold text-sky-200 shadow-lg active:scale-90 transition-transform cursor-pointer"
+          className="pointer-events-auto absolute top-8 left-4 z-30 w-12 h-12 rounded-full bg-slate-900/90 border-2 border-sky-400/80 text-[10px] font-extrabold text-sky-200 shadow-lg active:scale-90 transition-transform cursor-pointer"
         >
           RLD
         </button>
 
-        {/* Bottom-Left of Shoot Stick: SPRINT / DASH */}
+        {/* Bottom-Left of Shoot Stick: SPRINT */}
         <button
           type="button"
           onPointerDown={(e) => {
             e.preventDefault();
             onDash();
           }}
-          className={`pointer-events-auto absolute bottom-3 left-0 z-30 overflow-hidden w-13 h-13 rounded-full border-2 text-[10px] font-extrabold shadow-lg active:scale-90 transition-transform cursor-pointer ${
+          className={`pointer-events-auto absolute bottom-3 left-2 z-30 overflow-hidden w-13 h-13 rounded-full border-2 text-[10px] font-extrabold shadow-lg active:scale-90 transition-transform cursor-pointer ${
             dashReady
               ? 'bg-emerald-500/95 border-emerald-200 text-[#04120b]'
               : 'bg-slate-900/90 border-slate-600 text-slate-400'

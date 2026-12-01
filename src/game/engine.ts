@@ -1,3 +1,4 @@
+import { bossTransform, drawZombieVariantSkin } from './bossTransform';
 import { drawHumanCommander, drawMutationKing, drawZombieMeleeWeapon, getBossState } from './bossesAndWeapons';
 import { playGunSfx } from './gunSfx';
 import { shopStore } from './shop';
@@ -829,6 +830,64 @@ export class DeadReignEngine {
       }
     }
     this.emitHUD();
+  }
+
+  public triggerBossUlt(): void {
+    if (this.phase !== 'PLAYING') return;
+    if (bossTransform.isReady()) {
+      bossTransform.activate(this.faction);
+      this.player.hp = this.player.maxHp;
+      this.cam.shake = Math.max(this.cam.shake, 18);
+      playGunSfx('spine_railgun');
+      if (this.faction === 'zombie') {
+        this.spawnRing(this.player.x, this.player.y, 200, '#4ade80');
+        this.spawnBurst(this.player.x, this.player.y, 32, '#a3e635', 340, 0.6);
+        this.spawnFloatingText(this.player.x, this.player.y - 52, '👑 MUTATION KING (60s)!', '#4ade80', 1.35);
+      } else {
+        this.spawnRing(this.player.x, this.player.y, 200, '#ef4444');
+        this.spawnBurst(this.player.x, this.player.y, 32, '#38bdf8', 340, 0.6);
+        this.spawnFloatingText(this.player.x, this.player.y - 52, '👑 ELITE COMMANDER (60s)!', '#38bdf8', 1.35);
+      }
+      return;
+    }
+
+    // While in 60s Boss Form, tapping the button unleashes Boss Special Attacks!
+    if (bossTransform.isActive() && bossTransform.specialCooldown <= 0) {
+      bossTransform.specialCooldown = 2.8;
+      this.cam.shake = Math.max(this.cam.shake, 15);
+      if (this.faction === 'zombie') {
+        // ZOMBIE BOSS ATTACK: Toxic Slam + Mutant Claw Shockwave
+        playGunSfx('riot_shotgun');
+        this.spawnRing(this.player.x, this.player.y, 230, '#4ade80');
+        this.spawnBurst(this.player.x, this.player.y, 34, '#22c55e', 360, 0.55);
+        this.spawnFloatingText(this.player.x, this.player.y - 45, 'TOXIC SLAM!', '#a3e635', 1.25);
+        for (const e of this.enemies) {
+          const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+          if (d < 235) {
+            e.hp -= 160;
+            e.hitFlash = 0.2;
+            const ang = Math.atan2(e.y - this.player.y, e.x - this.player.x);
+            e.x += Math.cos(ang) * 45;
+            e.y += Math.sin(ang) * 45;
+          }
+        }
+      } else {
+        // HUMAN BOSS ATTACK: Grenade Barrage + Hex Shield Mode
+        bossTransform.shieldTimer = 4.5;
+        playGunSfx('spine_railgun');
+        this.spawnRing(this.player.x, this.player.y, 250, '#f97316');
+        this.spawnRing(this.player.x, this.player.y, 90, '#38bdf8');
+        this.spawnBurst(this.player.x, this.player.y, 36, '#ef4444', 380, 0.55);
+        this.spawnFloatingText(this.player.x, this.player.y - 45, 'GRENADE BARRAGE + SHIELD!', '#38bdf8', 1.25);
+        for (const e of this.enemies) {
+          const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+          if (d < 255) {
+            e.hp -= 155;
+            e.hitFlash = 0.2;
+          }
+        }
+      }
+    }
   }
 
   public triggerReload(): void {
@@ -1809,6 +1868,18 @@ export class DeadReignEngine {
   }
 
   private updateEnemies(dt: number): void {
+    bossTransform.tick(dt);
+    if (bossTransform.isActive()) {
+      // Passive Boss Aura: Toxic Cloud (Zombie) / Focus Fire Pulse (Human)
+      for (const e of this.enemies) {
+        const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+        if (this.faction === 'zombie' && d < 125) {
+          e.hp -= 28 * dt;
+        } else if (this.faction === 'human' && d < 165) {
+          e.hp -= 24 * dt;
+        }
+      }
+    }
     // BOSS_ABILITIES_LOOP
     for (const e of this.enemies) {
       if (e.kind !== 'human_commander' && e.kind !== 'mutation_king') continue;
@@ -3623,7 +3694,13 @@ export class DeadReignEngine {
       });
     }
 
-    const cSkin = shopStore.getActiveCharSkin(); const wSkin = shopStore.getActiveWeaponSkin(); if (cSkin.id !== 'default') { ctx.save(); ctx.strokeStyle = cSkin.glow; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } if (wSkin.id !== 'default') {
+    const cSkin = shopStore.getActiveCharSkin(); const wSkin = shopStore.getActiveWeaponSkin(); if (cSkin.id !== 'default') { ctx.save(); ctx.strokeStyle = cSkin.glow; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } // PLAYER_BOSS_RENDER
+    if (bossTransform.isActive('zombie')) {
+      drawMutationKing(ctx, p.x, p.y, p.angle, p.radius * 1.45, { shieldTimer: 0, rageTimer: 1, cloudTimer: 1, abilityCooldown: 0 });
+    } else if (bossTransform.isActive('human')) {
+      drawHumanCommander(ctx, p.x, p.y, p.angle, p.radius * 1.4, { shieldTimer: bossTransform.shieldTimer, rageTimer: 0, cloudTimer: 0, abilityCooldown: 0 });
+    }
+    if (wSkin.id !== 'default') {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
