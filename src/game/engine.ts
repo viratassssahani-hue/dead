@@ -1,6 +1,11 @@
 import { bossTransform, drawZombieVariantSkin } from './bossTransform';
-import { drawHumanCommander, drawMutationKing, drawZombieMeleeWeapon, getBossState } from './bossesAndWeapons';
-import { playGunSfx } from './gunSfx';
+import {
+  drawAnimatedEquippedWeapon,
+  drawHumanCommander,
+  drawMutationKing,
+  drawZombieMeleeWeapon,
+  getBossState,
+} from './bossesAndWeapons';
 import { shopStore } from './shop';
 import { achievementStore } from './achievements';
 import { soundEngine } from './audio';
@@ -71,6 +76,9 @@ export class DeadReignEngine {
   private waveBannerTimer = 0;
   private lastUnlockBanner: string | null = null;
   private unlockBannerTimer = 0;
+  private bossSpawnedWave = 0;
+  private bossComboStep = 0;
+  private lastComboTime = 0;
 
   private kills = 0;
   private score = 0;
@@ -120,6 +128,8 @@ export class DeadReignEngine {
     squash: 1,
     attackTimer: 0,
     attackSwingTimer: 0,
+    weaponRecoilTimer: 0,
+    weaponRecoilMax: 0.14,
     swingDir: 1,
     meleeComboCount: 0,
     dashCooldown: 0,
@@ -133,7 +143,7 @@ export class DeadReignEngine {
   };
 
   private activeWeapon: WeaponId = 'bone_cleaver';
-  private weapons: Record<WeaponId, PlayerWeaponState> = this.createInitialWeapons('zombie', 'scout');
+  private weapons: Record<WeaponId, PlayerWeaponState> = this.createInitialWeapons('zombie', 'scout', false);
   private stats: ZombieStats = this.computeStats(false);
 
   // Camera
@@ -233,17 +243,29 @@ export class DeadReignEngine {
 
   private createInitialWeapons(
     faction: Faction,
-    humanClass: HumanClassId
+    humanClass: HumanClassId,
+    isMultiplayer = false
   ): Record<WeaponId, PlayerWeaponState> {
-    const humanPrimary = HUMAN_CLASSES[humanClass].primaryWeapon;
+    const cls = HUMAN_CLASSES[humanClass] ?? HUMAN_CLASSES.scout;
+    const humanPrimary = cls.primaryWeapon;
     const allIds: WeaponId[] = [...ZOMBIE_WEAPON_ORDER, 'tactical_smg', 'riot_shotgun', 'laser_rifle', 'pyro_thrower'];
     const map = {} as Record<WeaponId, PlayerWeaponState>;
     for (const id of allIds) {
       let unlocked = false;
       if (faction === 'zombie') {
-        unlocked = id === 'bone_cleaver' || id === 'scrap_revolver' || id === 'crowbar' || id === 'spiked_bat' || id === 'fire_axe' || id === 'chainsaw' || id === 'stun_baton';
+        unlocked = isMultiplayer
+          ? ZOMBIE_WEAPON_ORDER.includes(id)
+          : id === 'bone_cleaver' ||
+            id === 'scrap_revolver' ||
+            id === 'crowbar' ||
+            id === 'spiked_bat' ||
+            id === 'fire_axe' ||
+            id === 'chainsaw' ||
+            id === 'stun_baton';
       } else {
-        unlocked = id === humanPrimary || id === 'scrap_revolver';
+        unlocked = isMultiplayer
+          ? HUMAN_WEAPON_ORDER.includes(id)
+          : id === humanPrimary || id === 'scrap_revolver' || id === 'stun_baton';
       }
       map[id] = {
         id,
@@ -261,7 +283,7 @@ export class DeadReignEngine {
     const prevHp = this.stats?.hp ?? 130;
 
     if (this.faction === 'human') {
-      const cls = HUMAN_CLASSES[this.humanClass];
+      const cls = HUMAN_CLASSES[this.humanClass] ?? HUMAN_CLASSES.scout;
       const maxHp = cls.maxHp + (this.level - 1) * 10;
       let hp = maxHp;
       if (preserveHpRatio && prevMax > 0) {
@@ -459,16 +481,17 @@ export class DeadReignEngine {
     this.player.squash = 1;
     this.player.attackTimer = 0;
     this.player.attackSwingTimer = 0;
+    this.player.weaponRecoilTimer = 0;
     this.player.dashCooldown = 0;
     this.player.dashActiveTimer = 0;
     this.player.frenzyTimer = 0;
     this.player.secondWindUsedThisWave = false;
 
-    this.weapons = this.createInitialWeapons(this.faction, this.humanClass);
+    this.weapons = this.createInitialWeapons(this.faction, this.humanClass, this.isMultiplayer);
     this.activeWeapon =
       this.faction === 'zombie'
         ? 'bone_cleaver'
-        : HUMAN_CLASSES[this.humanClass].primaryWeapon;
+        : (HUMAN_CLASSES[this.humanClass] ?? HUMAN_CLASSES.scout).primaryWeapon;
 
     this.stats = this.computeStats(false);
     this.stats.hp = this.stats.maxHp;
@@ -676,10 +699,10 @@ export class DeadReignEngine {
       this.p2pConnectedPeers = ev.count;
       this.emitHUD();
     } else if (ev.type === 'kill_feed') {
-      this.zombieTeamScore = ev.zombieScore;
-      this.humanTeamScore = ev.humanScore;
+      if (typeof ev.zombieScore === 'number') this.zombieTeamScore = ev.zombieScore;
+      if (typeof ev.humanScore === 'number') this.humanTeamScore = ev.humanScore;
       this.killFeed = [
-        { id: this.nextId++, ...ev.item },
+        { ...ev.item, id: this.nextId++ },
         ...this.killFeed,
       ].slice(0, 4);
       this.emitHUD();
@@ -727,7 +750,14 @@ export class DeadReignEngine {
 
   public selectWeapon(id: WeaponId): void {
     if (!this.weapons[id]?.unlocked) return;
+    if (this.activeWeapon === id) return;
     this.activeWeapon = id;
+    this.player.squash = 1.09;
+    this.player.weaponRecoilTimer = 0;
+    soundEngine.playWeaponSwitch();
+    if (this.isMultiplayer) {
+      this.netSyncAccumulator = 0.06;
+    }
     this.emitHUD();
   }
 
@@ -815,8 +845,7 @@ export class DeadReignEngine {
     const now = performance.now();
     if (now - this.lastComboTime < 4000) return;
     this.lastComboTime = now;
-    playGunSfx(spec.id);
-    soundEngine.playWeapon('spine_railgun');
+    soundEngine.playWeapon(this.activeWeapon);
     soundEngine.playLevelUp();
     this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 15);
     this.cam.shake = Math.max(this.cam.shake, 10);
@@ -841,9 +870,9 @@ export class DeadReignEngine {
     if (this.phase !== 'PLAYING') return;
     if (bossTransform.isReady()) {
       bossTransform.activate(this.faction);
-      this.player.hp = this.player.maxHp;
+      this.stats.hp = this.stats.maxHp;
       this.cam.shake = Math.max(this.cam.shake, 18);
-      playGunSfx('spine_railgun');
+      soundEngine.playBossTransform();
       if (this.faction === 'zombie') {
         this.spawnRing(this.player.x, this.player.y, 200, '#4ade80');
         this.spawnBurst(this.player.x, this.player.y, 32, '#a3e635', 340, 0.6);
@@ -862,7 +891,8 @@ export class DeadReignEngine {
       this.cam.shake = Math.max(this.cam.shake, 15);
       if (this.faction === 'zombie') {
         // ZOMBIE BOSS ATTACK: Toxic Slam + Mutant Claw Shockwave
-        playGunSfx('riot_shotgun');
+        soundEngine.playWeapon('bio_scattergun');
+        soundEngine.playExplosion();
         this.spawnRing(this.player.x, this.player.y, 230, '#4ade80');
         this.spawnBurst(this.player.x, this.player.y, 34, '#22c55e', 360, 0.55);
         this.spawnFloatingText(this.player.x, this.player.y - 45, 'TOXIC SLAM!', '#a3e635', 1.25);
@@ -879,7 +909,8 @@ export class DeadReignEngine {
       } else {
         // HUMAN BOSS ATTACK: Grenade Barrage + Hex Shield Mode
         bossTransform.shieldTimer = 4.5;
-        playGunSfx('spine_railgun');
+        soundEngine.playWeapon('spine_railgun');
+        soundEngine.playExplosion();
         this.spawnRing(this.player.x, this.player.y, 250, '#f97316');
         this.spawnRing(this.player.x, this.player.y, 90, '#38bdf8');
         this.spawnBurst(this.player.x, this.player.y, 36, '#ef4444', 380, 0.55);
@@ -898,9 +929,10 @@ export class DeadReignEngine {
   public triggerReload(): void {
     const w = this.weapons[this.activeWeapon];
     const spec = WEAPONS[this.activeWeapon];
-    const now = performance.now(); if (now - this.lastComboTime >= 4000) { this.lastComboTime = now; soundEngine.playWeapon('spine_railgun'); soundEngine.playLevelUp(); this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 15); this.cam.shake = Math.max(this.cam.shake, 10); this.spawnRing(this.player.x, this.player.y, 210, '#f59e0b'); this.spawnBurst(this.player.x, this.player.y, 24, '#fbbf24', 280, 0.45); for (const e of this.enemies) { const dx = e.x - this.player.x; const dy = e.y - this.player.y; const d = Math.hypot(dx, dy); if (d < 220) { const ang = Math.atan2(dy, dx); e.vx += Math.cos(ang) * 420; e.vy += Math.sin(ang) * 420; e.slowTimer = 2.0; e.hitFlash = 1; e.hp = Math.max(1, e.hp - Math.round(45 + this.wave * 8)); } } if (w && spec.ammoMax > 0) { w.ammo = spec.ammoMax; w.reloading = false; w.reloadTimer = 0; } this.emitHUD(); return; } if (!w || spec.ammoMax === 0 || w.reloading || w.ammo >= spec.ammoMax) return;
+    if (!w || spec.ammoMax === 0 || w.reloading || w.ammo >= spec.ammoMax) return;
     w.reloading = true;
     w.reloadTimer = spec.reloadTime / this.stats.reloadMult;
+    soundEngine.playReload();
     this.emitHUD();
   }
 
@@ -1235,6 +1267,7 @@ export class DeadReignEngine {
     p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     p.attackTimer = Math.max(0, p.attackTimer - dt);
     p.attackSwingTimer = Math.max(0, p.attackSwingTimer - dt);
+    p.weaponRecoilTimer = Math.max(0, p.weaponRecoilTimer - dt);
     p.dashCooldown = Math.max(0, p.dashCooldown - dt);
     p.frenzyTimer = Math.max(0, p.frenzyTimer - dt);
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
@@ -1466,6 +1499,7 @@ export class DeadReignEngine {
 
       if (hitAny) {
         this.cam.shake = Math.max(this.cam.shake, 4.5);
+        soundEngine.playMeleeImpact(spec.damage >= 60);
       }
       return;
     }
@@ -1477,18 +1511,10 @@ export class DeadReignEngine {
 
     ws.ammo -= 1;
     p.attackTimer = spec.cooldown / rateMult;
+    p.weaponRecoilMax = Math.min(0.18, Math.max(0.08, spec.cooldown * 0.85));
+    p.weaponRecoilTimer = p.weaponRecoilMax;
     p.squash = 0.88;
-    soundEngine.playWeapon(
-      spec.id === 'tactical_smg'
-        ? 'acid_spitter'
-        : spec.id === 'riot_shotgun'
-          ? 'bio_scattergun'
-          : spec.id === 'laser_rifle'
-            ? 'spine_railgun'
-            : spec.id === 'pyro_thrower'
-              ? 'acid_spitter'
-              : spec.id
-    );
+    soundEngine.playWeapon(spec.id);
     this.cam.shake = Math.max(
       this.cam.shake,
       spec.id === 'spine_railgun' || spec.id === 'laser_rifle' ? 6.5 : 2.5
@@ -1904,8 +1930,9 @@ export class DeadReignEngine {
                   x: e.x, y: e.y,
                   vx: Math.cos(ang + k * 0.22) * 520,
                   vy: Math.sin(ang + k * 0.22) * 520,
-                  damage: 18, radius: 7, life: 1.4, fromPlayer: false,
-                  color: "#f97316", kind: "bullet", knockback: 25
+                  damage: 18, radius: 7, life: 1.4, maxLife: 1.4, fromPlayer: false,
+                  ownerTeam: 'human', pierceLeft: 1, hitEnemyIds: [],
+                  color: "#f97316", trailColor: "#fb923c", kind: "bullet", knockback: 25
                 });
               }
             } else if (atkType === 1) {
@@ -1917,8 +1944,9 @@ export class DeadReignEngine {
                   x: e.x, y: e.y,
                   vx: Math.cos(ang + k * 0.1) * 760,
                   vy: Math.sin(ang + k * 0.1) * 760,
-                  damage: 14, radius: 5, life: 1.0, fromPlayer: false,
-                  color: "#38bdf8", kind: "bullet", knockback: 10
+                  damage: 14, radius: 5, life: 1.0, maxLife: 1.0, fromPlayer: false,
+                  ownerTeam: 'human', pierceLeft: 1, hitEnemyIds: [],
+                  color: "#38bdf8", trailColor: "#7dd3fc", kind: "bullet", knockback: 10
                 });
               }
             } else if (atkType === 2) {
@@ -1942,8 +1970,9 @@ export class DeadReignEngine {
                   id: this.nextId++,
                   x: e.x, y: e.y,
                   vx: Math.cos(a) * 420, vy: Math.sin(a) * 420,
-                  damage: 16, radius: 8, life: 1.3, fromPlayer: false,
-                  color: "#4ade80", kind: "bullet", knockback: 15
+                  damage: 16, radius: 8, life: 1.3, maxLife: 1.3, fromPlayer: false,
+                  ownerTeam: 'zombie', pierceLeft: 1, hitEnemyIds: [],
+                  color: "#4ade80", trailColor: "#86efac", kind: "bullet", knockback: 15
                 });
               }
             } else if (atkType === 1) {
@@ -2036,7 +2065,7 @@ export class DeadReignEngine {
         this.spawnRing(e.x, e.y, 135, '#ef4444');
         this.spawnBurst(e.x, e.y, 26, '#f97316', 310, 0.45);
         this.cam.shake = Math.max(this.cam.shake, 14);
-        playGunSfx('riot_shotgun');
+        soundEngine.playExplosion();
         if (dist < 130) {
           this.damagePlayer(Math.round(32 + this.wave * 4), 'Suicide Bomber');
         }
@@ -3533,26 +3562,6 @@ export class DeadReignEngine {
   private renderAllies(ctx: CanvasRenderingContext2D): void {
     for (const a of this.allies) {
       if (a.faction === 'human') {
-        if (typeof e !== 'undefined' && e && e.kind === 'human_commander') {
-          drawHumanCommander(ctx, e.x, e.y, e.angle, e.radius, getBossState(e.id));
-        } else if (typeof e !== 'undefined' && e && e.kind === 'mutation_king') {
-          drawMutationKing(ctx, e.x, e.y, e.angle, e.radius, getBossState(e.id));
-        }
-        // BOMBER_VEST
-        if (typeof e !== 'undefined' && e && e.kind === 'bomber') {
-          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.025);
-          ctx.save();
-          ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + pulse * 0.55})`;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y, e.radius + 6 + pulse * 4, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = pulse > 0.5 ? '#ef4444' : '#facc15';
-          ctx.beginPath();
-          ctx.arc(e.x, e.y - e.radius - 6, 4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
         this.drawArticulatedHuman(ctx, {
           x: a.x,
           y: a.y,
@@ -3600,7 +3609,11 @@ export class DeadReignEngine {
       const moveSpeed = Math.hypot(e.vx, e.vy);
       const walkPhase = moveSpeed > 15 ? performance.now() * 0.012 + e.id : 0;
 
-      if (e.kind === 'feral_shambler' || e.kind === 'feral_runner' || e.kind === 'feral_brute') {
+      if (e.kind === 'human_commander') {
+        drawHumanCommander(ctx, e.x, e.y, e.angle, e.radius, getBossState(e.id));
+      } else if (e.kind === 'mutation_king') {
+        drawMutationKing(ctx, e.x, e.y, e.angle, e.radius, getBossState(e.id));
+      } else if (e.kind === 'feral_shambler' || e.kind === 'feral_runner' || e.kind === 'feral_brute') {
         this.drawArticulatedZombie(ctx, {
           x: e.x,
           y: e.y,
@@ -3617,6 +3630,20 @@ export class DeadReignEngine {
           allyKind: e.kind === 'feral_brute' ? 'brute' : e.kind === 'feral_runner' ? 'runner' : 'shambler',
         });
       } else {
+        if (e.kind === 'bomber') {
+          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.025);
+          ctx.save();
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + pulse * 0.55})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.radius + 6 + pulse * 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = pulse > 0.5 ? '#ef4444' : '#facc15';
+          ctx.beginPath();
+          ctx.arc(e.x, e.y - e.radius - 6, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         const jacketColor =
           e.kind === 'exterminator'
             ? '#7f1d1d'
@@ -3720,6 +3747,13 @@ export class DeadReignEngine {
   private renderLocalPlayer(ctx: CanvasRenderingContext2D): void {
     const p = this.player;
 
+    const cSkin = shopStore.getActiveCharSkin();
+    const wSkin = shopStore.getActiveWeaponSkin();
+    const activeWs = this.weapons[this.activeWeapon];
+    const isReloading = Boolean(activeWs?.reloading);
+    const swingProgress = p.attackSwingTimer > 0 ? Math.min(1, Math.max(0, 1 - p.attackSwingTimer / 0.18)) : 0;
+    const recoilRatio = p.weaponRecoilMax > 0 ? Math.min(1, Math.max(0, p.weaponRecoilTimer / p.weaponRecoilMax)) : 0;
+
     if (this.faction === 'zombie') {
       if (this.stats.sporeRadius > 0) {
         const pulse = 0.95 + Math.sin(this.sporePulse) * 0.05;
@@ -3764,9 +3798,14 @@ export class DeadReignEngine {
         weapon: this.activeWeapon,
         swingTimer: p.attackSwingTimer,
         swingDir: p.swingDir,
+        swingProgress,
+        recoilRatio,
+        reloading: isReloading,
+        wSkinColor: wSkin.id !== 'default' ? wSkin.color : undefined,
+        wSkinGlow: wSkin.id !== 'default' ? wSkin.glow : undefined,
       });
     } else {
-      const cls = HUMAN_CLASSES[this.humanClass];
+      const cls = HUMAN_CLASSES[this.humanClass] ?? HUMAN_CLASSES.scout;
       this.drawArticulatedHuman(ctx, {
         x: p.x,
         y: p.y,
@@ -3775,41 +3814,51 @@ export class DeadReignEngine {
         walkPhase: p.walkPhase,
         squash: p.squash * (1 + Math.sin(performance.now() * 0.009) * 0.045),
         hitFlash: p.hitFlash,
-        jacketColor: shopStore.getActiveCharSkin().id !== 'default' ? shopStore.getActiveCharSkin().color : (cls.color === '#38bdf8' ? '#0284c7' : cls.color === '#fb923c' ? '#c2410c' : cls.color === '#f43f5e' ? '#be123c' : '#b45309'),
-        visorColor: shopStore.getActiveCharSkin().id !== 'default' ? shopStore.getActiveCharSkin().glow : '#e0f2fe',
+        jacketColor: cSkin.id !== 'default' ? cSkin.color : (cls.color === '#38bdf8' ? '#0284c7' : cls.color === '#fb923c' ? '#c2410c' : cls.color === '#f43f5e' ? '#be123c' : '#b45309'),
+        visorColor: cSkin.id !== 'default' ? cSkin.glow : '#e0f2fe',
         weaponKind: this.activeWeapon,
         isLocalPlayer: true,
+        swingProgress,
+        swingDir: p.swingDir,
+        recoilRatio,
+        reloading: isReloading,
+        wSkinColor: wSkin.id !== 'default' ? wSkin.color : undefined,
+        wSkinGlow: wSkin.id !== 'default' ? wSkin.glow : undefined,
       });
     }
 
-    const cSkin = shopStore.getActiveCharSkin(); const wSkin = shopStore.getActiveWeaponSkin(); if (cSkin.id !== 'default') { ctx.save(); ctx.strokeStyle = cSkin.glow; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); } // PLAYER_BOSS_RENDER
+    if (cSkin.id !== 'default') {
+      ctx.save();
+      ctx.strokeStyle = cSkin.glow;
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = 0.65 + Math.sin(performance.now() * 0.008) * 0.25;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // PLAYER_BOSS_RENDER
     if (bossTransform.isActive('zombie')) {
       drawMutationKing(ctx, p.x, p.y, p.angle, p.radius * 1.45, { shieldTimer: 0, rageTimer: 1, cloudTimer: 1, abilityCooldown: 0 });
     } else if (bossTransform.isActive('human')) {
       drawHumanCommander(ctx, p.x, p.y, p.angle, p.radius * 1.4, { shieldTimer: bossTransform.shieldTimer, rageTimer: 0, cloudTimer: 0, abilityCooldown: 0 });
     }
-    if (wSkin.id !== 'default') {
+
+    // Reload progress arc around player
+    if (isReloading && activeWs) {
+      const totalReload = Math.max(0.1, WEAPONS[this.activeWeapon].reloadTime / this.stats.reloadMult);
+      const pct = Math.max(0, Math.min(1, 1 - activeWs.reloadTimer / totalReload));
       ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.angle);
-      ctx.fillStyle = wSkin.color;
-      ctx.strokeStyle = wSkin.glow;
-      ctx.lineWidth = 1.5;
-      if (this.activeWeapon === 'bone_cleaver') {
-        ctx.beginPath();
-        ctx.moveTo(p.radius - 2, 4);
-        ctx.lineTo(p.radius + 22, 1);
-        ctx.lineTo(p.radius + 26, 9);
-        ctx.lineTo(p.radius - 2, 9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.fillRect(p.radius - 2, 3, 20, 6);
-        ctx.strokeRect(p.radius - 2, 3, 20, 6);
-      }
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius + 11, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
-    } // Visual combo streak aura
+    }
+
+    // Visual combo streak aura
     if (this.comboMultiplier >= 1.5) {
       ctx.save();
       ctx.strokeStyle = this.comboMultiplier >= 2.5 ? 'rgba(251, 191, 36, 0.55)' : 'rgba(52, 211, 153, 0.45)';
@@ -3837,9 +3886,34 @@ export class DeadReignEngine {
       weaponKind: string;
       acidGlow?: boolean;
       isLocalPlayer: boolean;
+      swingProgress?: number;
+      swingDir?: number;
+      recoilRatio?: number;
+      reloading?: boolean;
+      wSkinColor?: string;
+      wSkinGlow?: string;
     }
   ): void {
-    const { x, y, angle, radius, walkPhase, squash, hitFlash, jacketColor, visorColor, weaponKind, acidGlow, isLocalPlayer } = opts;
+    const {
+      x,
+      y,
+      angle,
+      radius,
+      walkPhase,
+      squash,
+      hitFlash,
+      jacketColor,
+      visorColor,
+      weaponKind,
+      acidGlow,
+      isLocalPlayer,
+      swingProgress = 0,
+      swingDir = 1,
+      recoilRatio = 0,
+      reloading = false,
+      wSkinColor,
+      wSkinGlow,
+    } = opts;
     const stride = Math.sin(walkPhase) * 6.5;
 
     ctx.save();
@@ -3891,10 +3965,22 @@ export class DeadReignEngine {
     ctx.roundRect(4, radius * 0.38, 14, 5, 2.5);
     ctx.fill();
 
-    if (weaponKind === 'sniper' || weaponKind === 'laser_rifle') {
+    if (weaponKind in WEAPONS) {
+      drawAnimatedEquippedWeapon(ctx, {
+        weaponId: weaponKind,
+        radius,
+        walkPhase,
+        swingProgress,
+        swingDir,
+        recoilRatio,
+        reloading,
+        skinColor: wSkinColor,
+        skinGlow: wSkinGlow,
+      });
+    } else if (weaponKind === 'sniper') {
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(6, 2, 32, 4);
-      ctx.fillStyle = weaponKind === 'laser_rifle' ? '#f43f5e' : '#94a3b8';
+      ctx.fillStyle = '#94a3b8';
       ctx.fillRect(14, 1, 10, 6);
     } else if (weaponKind === 'exterminator') {
       ctx.fillStyle = '#64748b';
@@ -3902,9 +3988,7 @@ export class DeadReignEngine {
       ctx.fillRect(8, 8, 26, 6);
     } else if (
       weaponKind === 'shotgunner' ||
-      weaponKind === 'riot_shotgun' ||
       weaponKind === 'pyro' ||
-      weaponKind === 'pyro_thrower' ||
       weaponKind === 'grenadier'
     ) {
       ctx.fillStyle = '#475569';
@@ -3939,10 +4023,34 @@ export class DeadReignEngine {
       weapon: WeaponId | null;
       swingTimer: number;
       swingDir: number;
+      swingProgress?: number;
+      recoilRatio?: number;
+      reloading?: boolean;
+      wSkinColor?: string;
+      wSkinGlow?: string;
       allyKind?: 'shambler' | 'runner' | 'brute';
     }
   ): void {
-    const { x, y, angle, radius, walkPhase, squash, hitFlash, isPlayer, frenzy, weapon, swingTimer, swingDir, allyKind } = opts;
+    const {
+      x,
+      y,
+      angle,
+      radius,
+      walkPhase,
+      squash,
+      hitFlash,
+      isPlayer,
+      frenzy,
+      weapon,
+      swingTimer,
+      swingDir,
+      swingProgress = 0,
+      recoilRatio = 0,
+      reloading = false,
+      wSkinColor,
+      wSkinGlow,
+      allyKind,
+    } = opts;
     const stride = Math.sin(walkPhase) * (isPlayer ? 8 : 6);
     const sway = Math.cos(walkPhase) * 0.08;
 
@@ -3999,10 +4107,10 @@ export class DeadReignEngine {
     ctx.fill();
 
     const isMelee = weapon === 'bone_cleaver' || weapon === 'crowbar' || weapon === 'spiked_bat' || weapon === 'fire_axe' || weapon === 'chainsaw' || weapon === 'stun_baton';
-    const swingAngle = isMelee && swingTimer > 0 ? swingDir * 0.9 : 0;
+    const swingAngle = isMelee && swingTimer > 0 ? (-0.95 + (swingProgress || 0.5) * 1.9) * swingDir : 0;
     ctx.save();
     ctx.translate(2, -radius * 0.78);
-    ctx.rotate(weapon && weapon !== 'bone_cleaver' ? 0.32 : -0.15 + Math.sin(walkPhase) * 0.14);
+    ctx.rotate(weapon && !isMelee ? 0.32 - recoilRatio * 0.15 : -0.15 + Math.sin(walkPhase) * 0.14);
     ctx.fillStyle = skinColor;
     ctx.beginPath();
     ctx.roundRect(0, -3, radius * 0.95, 6, 3);
@@ -4065,42 +4173,17 @@ export class DeadReignEngine {
     }
 
     if (weapon) {
-      ctx.save();
-      if (weapon === 'crowbar' || weapon === 'spiked_bat' || weapon === 'fire_axe' || weapon === 'chainsaw' || weapon === 'stun_baton') {
-        const seedMap: Record<string, number> = { crowbar: 0, spiked_bat: 2, fire_axe: 3, chainsaw: 5, stun_baton: 9 };
-        drawZombieMeleeWeapon(ctx, seedMap[weapon] ?? 0, radius, walkPhase + (swingTimer > 0 ? 2 : 0));
-      } else if (weapon === 'bone_cleaver') {
-        ctx.rotate(swingTimer > 0 ? swingDir * 0.88 : 0.2);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(10, 6, 10, 4);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(17, 4, 17, 8);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(28, 4, 7, 8);
-      } else if (weapon === 'scrap_revolver') {
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(12, 4, 17, 5);
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(14, 4, 6, 5);
-      } else if (weapon === 'bio_scattergun') {
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(7, 3, 10, 6);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(15, 2, 18, 7);
-        ctx.fillStyle = '#fb923c';
-        ctx.fillRect(27, 2, 6, 7);
-      } else if (weapon === 'acid_spitter') {
-        ctx.fillStyle = '#065f46';
-        ctx.fillRect(10, 3, 21, 7);
-        ctx.fillStyle = '#34d399';
-        ctx.fillRect(23, 4, 9, 5);
-      } else if (weapon === 'spine_railgun') {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(8, 2, 31, 6);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(18, 3, 19, 4);
-      }
-      ctx.restore();
+      drawAnimatedEquippedWeapon(ctx, {
+        weaponId: weapon,
+        radius,
+        walkPhase,
+        swingProgress: swingProgress || (swingTimer > 0 ? 1 - Math.min(1, swingTimer / 0.18) : 0),
+        swingDir,
+        recoilRatio,
+        reloading,
+        skinColor: wSkinColor,
+        skinGlow: wSkinGlow,
+      });
     }
 
     ctx.fillStyle = skinColor;

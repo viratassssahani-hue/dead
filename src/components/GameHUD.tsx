@@ -49,7 +49,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-1.5 sm:p-2">
+    <div className="pointer-events-none absolute inset-0 z-40 flex flex-col justify-between p-1.5 sm:p-2">
       {/* Top Perimeter */}
       <div className="flex items-start justify-between gap-1.5">
         {/* Top-Left: Compact HP on top + small Level + Mutation/Class */}

@@ -4,6 +4,7 @@ export interface SkinItem {
   price: number;
   color: string;
   glow: string;
+  aura?: string;
 }
 
 export const CHAR_SKINS: SkinItem[] = [

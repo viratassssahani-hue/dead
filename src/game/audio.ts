@@ -7,7 +7,9 @@ class SoundEngine {
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
     if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -35,44 +37,109 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    if (weaponId === 'bone_cleaver') {
-      // Snappy visceral swoosh
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(75, now + 0.11);
-      gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.12);
-      return;
-    }
+    switch (weaponId) {
+      case 'bone_cleaver':
+        this.tone(ctx, now, 'sawtooth', 260, 72, 0.13, 0.16);
+        this.noiseBurst(ctx, now, 0.09, 1100, 0.12);
+        return;
 
-    if (weaponId === 'scrap_revolver') {
-      this.noiseBurst(ctx, now, 0.08, 900, 0.14);
-      this.tone(ctx, now, 'triangle', 190, 58, 0.09, 0.16);
-      return;
-    }
+      case 'crowbar':
+        this.noiseBurst(ctx, now, 0.07, 1700, 0.13);
+        this.tone(ctx, now, 'triangle', 460, 145, 0.09, 0.14);
+        this.tone(ctx, now + 0.02, 'sine', 920, 680, 0.07, 0.06);
+        return;
 
-    if (weaponId === 'bio_scattergun') {
-      this.noiseBurst(ctx, now, 0.15, 650, 0.2);
-      this.tone(ctx, now, 'sawtooth', 140, 42, 0.16, 0.22);
-      return;
-    }
+      case 'spiked_bat':
+        this.noiseBurst(ctx, now, 0.08, 950, 0.15);
+        this.tone(ctx, now, 'triangle', 210, 58, 0.12, 0.18);
+        return;
 
-    if (weaponId === 'acid_spitter') {
-      this.tone(ctx, now, 'square', 520, 190, 0.06, 0.07);
-      this.noiseBurst(ctx, now, 0.045, 2100, 0.06);
-      return;
-    }
+      case 'fire_axe':
+        this.noiseBurst(ctx, now, 0.14, 720, 0.18);
+        this.tone(ctx, now, 'sawtooth', 190, 48, 0.16, 0.19);
+        return;
 
-    if (weaponId === 'spine_railgun') {
-      this.tone(ctx, now, 'sawtooth', 780, 95, 0.22, 0.18);
-      this.noiseBurst(ctx, now, 0.14, 1500, 0.15);
+      case 'chainsaw':
+        this.tone(ctx, now, 'sawtooth', 115, 165, 0.15, 0.15);
+        this.tone(ctx, now + 0.03, 'square', 230, 180, 0.14, 0.09);
+        this.noiseBurst(ctx, now, 0.15, 1800, 0.13);
+        return;
+
+      case 'stun_baton':
+        this.tone(ctx, now, 'square', 820, 310, 0.1, 0.11);
+        this.noiseBurst(ctx, now, 0.09, 3200, 0.14);
+        this.tone(ctx, now + 0.04, 'sawtooth', 1240, 480, 0.07, 0.08);
+        return;
+
+      case 'scrap_revolver':
+        this.noiseBurst(ctx, now, 0.09, 1100, 0.18);
+        this.tone(ctx, now, 'triangle', 240, 62, 0.1, 0.2);
+        return;
+
+      case 'tactical_smg':
+        this.noiseBurst(ctx, now, 0.055, 1950, 0.14);
+        this.tone(ctx, now, 'square', 340, 95, 0.055, 0.1);
+        return;
+
+      case 'bio_scattergun':
+      case 'riot_shotgun':
+        this.noiseBurst(ctx, now, 0.16, 650, 0.24);
+        this.tone(ctx, now, 'sawtooth', 155, 40, 0.17, 0.24);
+        return;
+
+      case 'acid_spitter':
+        this.tone(ctx, now, 'square', 520, 185, 0.07, 0.09);
+        this.noiseBurst(ctx, now, 0.06, 2200, 0.09);
+        return;
+
+      case 'pyro_thrower':
+        this.noiseBurst(ctx, now, 0.13, 460, 0.18);
+        this.tone(ctx, now, 'sawtooth', 140, 85, 0.11, 0.08);
+        return;
+
+      case 'laser_rifle':
+        this.tone(ctx, now, 'sawtooth', 1350, 240, 0.13, 0.14);
+        this.tone(ctx, now, 'sine', 880, 175, 0.11, 0.12);
+        return;
+
+      case 'spine_railgun':
+        this.tone(ctx, now, 'sawtooth', 860, 85, 0.22, 0.2);
+        this.noiseBurst(ctx, now, 0.15, 1550, 0.18);
+        return;
     }
+  }
+
+  public playWeaponSwitch(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, now, 'triangle', 420, 620, 0.045, 0.1);
+    this.tone(ctx, now + 0.035, 'sine', 740, 920, 0.04, 0.08);
+  }
+
+  public playReload(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, now, 'square', 280, 190, 0.05, 0.08);
+    this.tone(ctx, now + 0.08, 'triangle', 460, 680, 0.06, 0.1);
+  }
+
+  public playMeleeImpact(heavy = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.noiseBurst(ctx, now, heavy ? 0.09 : 0.05, heavy ? 780 : 1200, heavy ? 0.15 : 0.1);
+    this.tone(ctx, now, 'triangle', heavy ? 135 : 190, 48, heavy ? 0.1 : 0.06, heavy ? 0.17 : 0.11);
+  }
+
+  public playBossTransform(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, now, 'sawtooth', 110, 440, 0.35, 0.18);
+    this.tone(ctx, now + 0.08, 'triangle', 220, 660, 0.38, 0.14);
+    this.noiseBurst(ctx, now + 0.05, 0.3, 900, 0.18);
   }
 
   public playEnemyShot(heavy = false): void {

@@ -458,18 +458,23 @@ export default function App() {
             onSelectWeapon={handleSelectWeapon}
           />
           <MobileControls
-          dashCooldownRatio={hud.dashCooldownRatio}
-          onMoveVector={(x, y) => engineRef.current?.setMoveVector(x, y)}
-          onAimStick={(x, y, active) => engineRef.current?.setAimStick(x, y, active)}
-          onDash={() => engineRef.current?.triggerDash()}
-          onReload={() => engineRef.current?.triggerReload()}
-          onCombo={() => engineRef.current?.triggerCombo()}
-          onBossUlt={() => engineRef.current?.triggerBossUlt()}
-        />
-</>
+            dashCooldownRatio={hud.dashCooldownRatio}
+            onMoveVector={(x, y) => engineRef.current?.setMoveVector(x, y)}
+            onAimStick={(x, y, active) => engineRef.current?.setAimStick(x, y, active)}
+            onDash={() => engineRef.current?.triggerDash()}
+            onReload={() => engineRef.current?.triggerReload()}
+            onBossUlt={() => engineRef.current?.triggerBossUlt()}
+          />
+        </>
       )}
 
-      <button type="button" onClick={() => setShowShopModal(true)} className="fixed top-2 right-12 z-40 rounded-lg border border-amber-400/60 bg-[#0b100d]/90 px-2.5 py-1.5 text-xs font-bold text-amber-300 shadow-lg cursor-pointer">🪙 {coins} Shop</button>
+      <button
+        type="button"
+        onClick={() => setShowShopModal(true)}
+        className="fixed top-1.5 right-14 z-40 h-9 rounded-lg border border-amber-400/60 bg-[#0b100d]/90 px-2.5 text-xs font-bold text-amber-300 shadow-lg cursor-pointer flex items-center gap-1"
+      >
+        🪙 {coins} Shop
+      </button>
       {showShopModal && <ShopModal onClose={() => setShowShopModal(false)} />}
       {hud.phase === 'MUTATION_TREE' && (
         <MutationTreeModal

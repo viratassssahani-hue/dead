@@ -7,7 +7,6 @@ interface MobileControlsProps {
   onAimStick: (x: number, y: number, active: boolean) => void;
   onDash: () => void;
   onReload: () => void;
-  onCombo: () => void;
   onBossUlt?: () => void;
 }
 
@@ -28,7 +27,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onAimStick,
   onDash,
   onReload,
-  onCombo,
   onBossUlt,
 }) => {
   const leftZoneRef = useRef<HTMLDivElement>(null);
@@ -118,7 +116,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const chargePct = Math.min(100, Math.round((boss.killsCharge / boss.maxCharge) * 100));
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex items-end justify-between px-3 sm:px-6 pb-2">
+    <div className="pointer-events-none absolute inset-x-0 bottom-12 z-20 flex items-end justify-between px-3 sm:px-6 pb-1">
       {/* Left Floating Movement Stick */}
       <div
         ref={leftZoneRef}
@@ -154,16 +152,17 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </span>
       </div>
 
-      {/* Right Shoot Cluster */}
-      <div className="relative w-48 h-48 flex items-end justify-end">
-        {/* 200-Kill Boss Transformation / Boss Special Attack Button */}
+      {/* Right Shoot Cluster (compact height so it never overlaps top-right Pause/Shop) */}
+      <div className="relative w-48 h-40 flex items-end justify-end">
+        {/* Boss Transformation / Boss Special Attack Button - positioned cleanly beside cluster, clear of top HUD */}
         <button
           type="button"
           onPointerDown={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             onBossUlt?.();
           }}
-          className={`pointer-events-auto absolute -top-12 right-2 z-30 overflow-hidden rounded-full border-2 px-3 py-1.5 text-[10px] font-black shadow-lg active:scale-95 transition cursor-pointer ${
+          className={`pointer-events-auto absolute bottom-24 right-28 z-20 overflow-hidden rounded-full border-2 px-2.5 py-1 text-[10px] font-black shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap ${
             boss.activeTimer > 0
               ? 'bg-gradient-to-r from-lime-400 to-emerald-500 border-lime-200 text-slate-950 animate-pulse'
               : boss.ready
@@ -179,23 +178,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           )}
           <span className="relative z-10">
             {boss.activeTimer > 0
-              ? `👑 BOSS ATK (${boss.activeTimer}s)`
+              ? `👑 BOSS (${boss.activeTimer}s)`
               : boss.ready
-                ? '🔥 TRANSFORM BOSS!'
-                : `⚡ BOSS ${boss.killsCharge}/${boss.maxCharge}`}
+                ? '🔥 BOSS ULT!'
+                : `⚡ ${boss.killsCharge}/${boss.maxCharge}`}
           </span>
-        </button>
-
-        {/* Top-Right of Shoot Button: COMBO */}
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            onCombo();
-          }}
-          className="pointer-events-auto absolute top-0 right-4 z-30 w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 border-2 border-amber-200 text-[10px] font-black text-slate-950 shadow-lg active:scale-90 transition-transform cursor-pointer"
-        >
-          COMBO
         </button>
 
         {/* Top-Left of Shoot Button: RLD */}
@@ -203,9 +190,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           type="button"
           onPointerDown={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             onReload();
           }}
-          className="pointer-events-auto absolute top-8 left-4 z-30 w-12 h-12 rounded-full bg-slate-900/90 border-2 border-sky-400/80 text-[10px] font-extrabold text-sky-200 shadow-lg active:scale-90 transition-transform cursor-pointer"
+          className="pointer-events-auto absolute bottom-16 left-5 z-20 w-11 h-11 rounded-full bg-slate-900/90 border-2 border-sky-400/80 text-[10px] font-extrabold text-sky-200 shadow-lg active:scale-90 transition-transform cursor-pointer"
         >
           RLD
         </button>
@@ -215,9 +203,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           type="button"
           onPointerDown={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             onDash();
           }}
-          className={`pointer-events-auto absolute bottom-3 left-2 z-30 overflow-hidden w-13 h-13 rounded-full border-2 text-[10px] font-extrabold shadow-lg active:scale-90 transition-transform cursor-pointer ${
+          className={`pointer-events-auto absolute bottom-2 left-2 z-20 overflow-hidden w-12 h-12 rounded-full border-2 text-[9px] font-extrabold shadow-lg active:scale-90 transition-transform cursor-pointer ${
             dashReady
               ? 'bg-emerald-500/95 border-emerald-200 text-[#04120b]'
               : 'bg-slate-900/90 border-slate-600 text-slate-400'
@@ -233,7 +222,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </button>
 
         {/* Press & Hold SHOOT Button */}
-        <div className="relative w-32 h-32 flex items-center justify-center">
+        <div className="relative w-28 h-28 flex items-center justify-center">
           <button
             type="button"
             onPointerDown={handleShootDown}

@@ -196,6 +196,7 @@ export const HUMAN_WEAPON_ORDER: WeaponId[] = [
   'laser_rifle',
   'pyro_thrower',
   'scrap_revolver',
+  'stun_baton',
 ];
 
 export const WEAPON_ORDER = ZOMBIE_WEAPON_ORDER;

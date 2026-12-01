@@ -435,3 +435,275 @@ export function drawZombieMeleeWeapon(
 
   ctx.restore();
 }
+
+export interface AnimatedWeaponRenderOpts {
+  weaponId: string;
+  radius: number;
+  walkPhase: number;
+  swingProgress: number; // 0 = idle, >0..1 = active melee swing
+  swingDir: number;
+  recoilRatio: number; // 0 = idle, 1 = just fired -> decays to 0
+  reloading: boolean;
+  skinColor?: string;
+  skinGlow?: string;
+}
+
+export function drawAnimatedEquippedWeapon(
+  ctx: CanvasRenderingContext2D,
+  opts: AnimatedWeaponRenderOpts
+): void {
+  const {
+    weaponId,
+    radius,
+    walkPhase,
+    swingProgress,
+    swingDir,
+    recoilRatio,
+    reloading,
+    skinColor,
+    skinGlow,
+  } = opts;
+  const t = performance.now() * 0.001;
+  const idleBob = Math.sin(walkPhase) * 1.1;
+  const hasSkin = Boolean(skinColor && skinGlow);
+
+  const isMelee =
+    weaponId === 'bone_cleaver' ||
+    weaponId === 'crowbar' ||
+    weaponId === 'spiked_bat' ||
+    weaponId === 'fire_axe' ||
+    weaponId === 'chainsaw' ||
+    weaponId === 'stun_baton';
+
+  ctx.save();
+  if (hasSkin) {
+    ctx.shadowColor = skinGlow!;
+    ctx.shadowBlur = 9;
+  }
+
+  if (isMelee) {
+    // Smooth wide cleave arc from -1.1 to +1.15 * swingDir
+    const isSwinging = swingProgress > 0 && swingProgress < 1;
+    const sweepAngle = isSwinging
+      ? (-1.05 + swingProgress * 2.2) * swingDir
+      : Math.sin(walkPhase * 1.1) * 0.14 + 0.18;
+
+    ctx.translate(radius * 0.42, radius * 0.46 + idleBob);
+    ctx.rotate(sweepAngle);
+
+    // Motion blur trail during active swing
+    if (isSwinging) {
+      ctx.save();
+      ctx.globalAlpha = (1 - swingProgress) * 0.55;
+      ctx.strokeStyle =
+        weaponId === 'stun_baton'
+          ? '#38bdf8'
+          : weaponId === 'chainsaw'
+            ? '#fbbf24'
+            : hasSkin
+              ? skinGlow!
+              : '#f87171';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, -0.55 * swingDir, 0.25 * swingDir, swingDir < 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (weaponId === 'bone_cleaver') {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, -2, 11, 4);
+      ctx.fillStyle = hasSkin ? skinColor! : '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(9, -4);
+      ctx.lineTo(28, -6);
+      ctx.lineTo(31, 4);
+      ctx.lineTo(9, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = hasSkin ? skinGlow! : '#ef4444';
+      ctx.fillRect(21, -5, 8, 9);
+    } else if (weaponId === 'crowbar') {
+      ctx.strokeStyle = hasSkin ? skinColor! : '#dc2626';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(21, 0);
+      ctx.quadraticCurveTo(28, 0, 26, -8);
+      ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(22, -2);
+      ctx.lineTo(27, -7);
+      ctx.stroke();
+    } else if (weaponId === 'spiked_bat') {
+      ctx.strokeStyle = hasSkin ? skinColor! : '#92400e';
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(24, -1);
+      ctx.stroke();
+      ctx.fillStyle = hasSkin ? skinGlow! : '#e2e8f0';
+      ctx.fillRect(14, -7, 3, 12);
+      ctx.fillRect(20, -7, 3, 12);
+    } else if (weaponId === 'fire_axe') {
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(25, 0);
+      ctx.stroke();
+      ctx.fillStyle = hasSkin ? skinColor! : '#dc2626';
+      ctx.fillRect(17, -9, 10, 12);
+      ctx.fillStyle = hasSkin ? skinGlow! : '#f8fafc';
+      ctx.fillRect(18, -10, 8, 3);
+    } else if (weaponId === 'chainsaw') {
+      const jitterY = Math.sin(t * 90) * (isSwinging ? 1.8 : 0.7);
+      ctx.translate(0, jitterY);
+      ctx.fillStyle = hasSkin ? skinColor! : '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(-2, -5, 13, 10, 2);
+      ctx.fill();
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.roundRect(11, -3.5, 20, 7, 3);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      for (let tooth = 0; tooth < 4; tooth++) {
+        const offset = ((t * 45 + tooth * 5) % 18);
+        ctx.fillRect(12 + offset, -5, 2.5, 2);
+        ctx.fillRect(28 - offset, 3, 2.5, 2);
+      }
+    } else if (weaponId === 'stun_baton') {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, -3, 15, 6);
+      ctx.fillStyle = hasSkin ? skinColor! : '#38bdf8';
+      ctx.fillRect(15, -3, 13, 6);
+      // Electric arc crackle
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(18, -5);
+      ctx.lineTo(22, isSwinging ? -9 : -6);
+      ctx.lineTo(27, 4);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  // Ranged Weapons: Recoil kickback + Reload tilt + Muzzle Flash
+  const kick = Math.sin(recoilRatio * Math.PI) * 6.5;
+  const tilt = reloading ? -0.42 + Math.sin(t * 14) * 0.06 : -recoilRatio * 0.14;
+  ctx.translate(radius * 0.35 - kick, radius * 0.32 + idleBob * 0.6);
+  ctx.rotate(tilt);
+
+  let barrelEnd = 24;
+  let flashColor = '#fde047';
+
+  if (weaponId === 'scrap_revolver') {
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, -2.5, 8, 5);
+    ctx.fillStyle = hasSkin ? skinColor! : '#94a3b8';
+    ctx.fillRect(7, -2.5, 16, 4.5);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#f59e0b';
+    ctx.fillRect(7, -3, 6, 5.5);
+    barrelEnd = 23;
+    flashColor = '#fbbf24';
+  } else if (weaponId === 'tactical_smg') {
+    ctx.fillStyle = hasSkin ? skinColor! : '#1e293b';
+    ctx.fillRect(0, -3, 17, 6);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(17, -2, 9, 4); // suppressor/barrel
+    ctx.fillStyle = hasSkin ? skinGlow! : '#38bdf8';
+    ctx.fillRect(8, 2, 4, 6); // mag
+    barrelEnd = 26;
+    flashColor = '#7dd3fc';
+  } else if (weaponId === 'riot_shotgun') {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-2, -3.5, 10, 7);
+    ctx.fillStyle = hasSkin ? skinColor! : '#475569';
+    ctx.fillRect(7, -3, 21, 5.5);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#fb923c';
+    ctx.fillRect(12, 0.5, 9, 3.5);
+    barrelEnd = 28;
+    flashColor = '#fb923c';
+  } else if (weaponId === 'bio_scattergun') {
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(0, -3, 10, 6.5);
+    ctx.fillStyle = hasSkin ? skinColor! : '#475569';
+    ctx.fillRect(9, -3.5, 19, 7);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#fb923c';
+    ctx.fillRect(21, -3.5, 7, 7);
+    barrelEnd = 28;
+    flashColor = '#fb923c';
+  } else if (weaponId === 'acid_spitter') {
+    ctx.fillStyle = '#065f46';
+    ctx.beginPath();
+    ctx.roundRect(2, -4, 18, 8, 3);
+    ctx.fill();
+    ctx.fillStyle = hasSkin ? skinGlow! : '#34d399';
+    ctx.fillRect(18, -2.5, 10, 5);
+    ctx.beginPath();
+    ctx.arc(10, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    barrelEnd = 28;
+    flashColor = '#4ade80';
+  } else if (weaponId === 'pyro_thrower') {
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(0, -3.5, 16, 7);
+    ctx.fillStyle = hasSkin ? skinColor! : '#f97316';
+    ctx.fillRect(16, -2.5, 13, 5);
+    // Pilot flame at tip
+    const pf = 3.5 + Math.sin(t * 28) * 1.5;
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(30, 0, pf, 0, Math.PI * 2);
+    ctx.fill();
+    barrelEnd = 30;
+    flashColor = '#f97316';
+  } else if (weaponId === 'laser_rifle') {
+    ctx.fillStyle = hasSkin ? skinColor! : '#0f172a';
+    ctx.fillRect(0, -3, 28, 6);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#f43f5e';
+    ctx.fillRect(10, -2, 16, 4);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(28, -1.5, 6, 3);
+    barrelEnd = 34;
+    flashColor = '#fb7185';
+  } else if (weaponId === 'spine_railgun') {
+    ctx.fillStyle = hasSkin ? skinColor! : '#cbd5e1';
+    ctx.fillRect(0, -3.5, 33, 7);
+    ctx.fillStyle = hasSkin ? skinGlow! : '#38bdf8';
+    ctx.fillRect(12, -2, 20, 4);
+    barrelEnd = 34;
+    flashColor = '#38bdf8';
+  }
+
+  // Muzzle Flash Starburst right when shot fires
+  if (!reloading && recoilRatio > 0.48) {
+    const fScale = (recoilRatio - 0.48) / 0.52;
+    ctx.save();
+    ctx.translate(barrelEnd + 2, 0);
+    ctx.globalAlpha = Math.min(1, fScale * 1.2);
+    ctx.fillStyle = flashColor;
+    ctx.beginPath();
+    ctx.moveTo(0, -5 * fScale);
+    ctx.lineTo(15 * fScale, 0);
+    ctx.lineTo(0, 5 * fScale);
+    ctx.lineTo(5 * fScale, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(3 * fScale, 0, 3.2 * fScale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}

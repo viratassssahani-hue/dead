@@ -78,7 +78,8 @@ export type MultiplayerEvent =
       victimName: string;
       weapon: string;
     }
-  | { type: 'kill_feed'; item: KillFeedItem }
+  | { type: 'kill_feed'; item: KillFeedItem; zombieScore?: number; humanScore?: number }
+  | { type: 'peer_ping'; name: string; team: Faction; x: number; y: number; text: string }
   | { type: 'wave_update'; wave: number }
   | { type: 'p2p_peers_changed'; count: number };
 
@@ -143,7 +144,7 @@ class MultiplayerClient {
             isPublic: false,
             hostId: this.playerId,
             started: false,
-            mapId: 'quarantine_yard',
+            mapId: 'quarantine_street',
             noBots: false,
             wave: 1,
             zombieScore: 0,
@@ -153,7 +154,7 @@ class MultiplayerClient {
                 id: this.playerId,
                 name: 'Player 1',
                 team: 'zombie',
-                humanClass: 'trooper',
+                humanClass: 'scout',
                 x: 400,
                 y: 400,
                 angle: 0,
@@ -197,7 +198,7 @@ class MultiplayerClient {
             maxHp: Number(msg.maxHp) || 100,
             weapon: String(msg.weapon || 'bone_cleaver'),
             team: (msg.team as Faction) || 'human',
-            humanClass: String(msg.humanClass || 'trooper'),
+            humanClass: String(msg.humanClass || 'scout'),
             level: Number(msg.level) || 1,
             kills: Number(msg.kills) || 0,
             alive: msg.alive !== false,
@@ -250,7 +251,7 @@ class MultiplayerClient {
       isPublic: Boolean(doc.isPublic),
       hostId: doc.hostId,
       started: Boolean(doc.started),
-      mapId: doc.mapId || 'quarantine_yard',
+      mapId: doc.mapId || 'quarantine_street',
       noBots: Boolean(doc.noBots),
       wave: doc.wave || 1,
       zombieScore: doc.zombieScore || 0,
@@ -311,7 +312,7 @@ class MultiplayerClient {
           maxHp: p.maxHp,
           weapon: p.weapon || 'bone_cleaver',
           team: p.team,
-          humanClass: p.humanClass || 'trooper',
+          humanClass: p.humanClass || 'scout',
           level: p.level || 1,
           kills: p.kills || 0,
           alive: p.alive !== false,
@@ -407,7 +408,7 @@ class MultiplayerClient {
     name: string,
     team: Faction,
     humanClass: HumanClassId,
-    mapId: MapId = 'quarantine_yard',
+    mapId: MapId = 'quarantine_street',
     noBots = false,
     isPublic = true
   ): void {
@@ -424,7 +425,7 @@ class MultiplayerClient {
       angle: 0,
       hp: 100,
       maxHp: 100,
-      weapon: team === 'zombie' ? 'bone_cleaver' : 'assault_rifle',
+      weapon: team === 'zombie' ? 'bone_cleaver' : 'tactical_smg',
       kills: 0,
       score: 0,
       level: 1,
@@ -467,7 +468,7 @@ class MultiplayerClient {
     name: string,
     team: Faction,
     humanClass: HumanClassId,
-    mapId: MapId = 'quarantine_yard',
+    mapId: MapId = 'quarantine_street',
     noBots = false
   ): void {
     if (!this.playerId) this.connect();
@@ -523,7 +524,7 @@ class MultiplayerClient {
           angle: 0,
           hp: 100,
           maxHp: 100,
-          weapon: team === 'zombie' ? 'bone_cleaver' : 'assault_rifle',
+          weapon: team === 'zombie' ? 'bone_cleaver' : 'tactical_smg',
           kills: 0,
           score: 0,
           level: 1,
@@ -550,6 +551,14 @@ class MultiplayerClient {
 
   public selectTeam(team: Faction, humanClass: HumanClassId): void {
     if (!this.room || !this.playerId) return;
+    const me = this.room.players.find((p) => p.id === this.playerId);
+    if (me) {
+      me.team = team;
+      me.humanClass = humanClass;
+      me.weapon = team === 'zombie' ? 'bone_cleaver' : 'tactical_smg';
+      this.emit({ type: 'room_update', room: { ...this.room, players: [...this.room.players] } });
+    }
+    if (this.room.code === 'OFFLINE') return;
     void fetch(`${FIREBASE_DB_URL}/rooms/${this.room.code}/players/${this.playerId}.json`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
