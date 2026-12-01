@@ -67,7 +67,7 @@ const INITIAL_HUD: HUDStateSnapshot = {
   secondWindAvailable: false,
   isMultiplayer: false,
   roomCode: null,
-  mapId: 'quarantine_street',
+  mapId: 'overgrown_grassland',
   noBots: false,
   respawnTimer: 0,
   p2pConnectedPeers: 0,
@@ -94,7 +94,7 @@ export default function App() {
   const [showTouchControls, setShowTouchControls] = useState<boolean>(detectMobileDefault);
   const [selectedFaction, setSelectedFaction] = useState<Faction>('zombie');
   const [selectedHumanClass, setSelectedHumanClass] = useState<HumanClassId>('scout');
-  const [selectedMapId, setSelectedMapId] = useState<MapId>('quarantine_street');
+  const [selectedMapId, setSelectedMapId] = useState<MapId>('overgrown_grassland');
   const [noBots, setNoBots] = useState<boolean>(false);
   const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);

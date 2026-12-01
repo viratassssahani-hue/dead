@@ -112,7 +112,7 @@ export class DeadReignEngine {
   // Multiplayer & Match Mode state
   private isMultiplayer = false;
   private roomCode: string | null = null;
-  private mapId: MapId = 'quarantine_street';
+  private mapId: MapId = 'overgrown_grassland';
   private noBots = false;
   private respawnTimer = 0;
   private noBotCrateTimer = 0;
@@ -1119,7 +1119,7 @@ export class DeadReignEngine {
   }
 
   private buildArena(mapId: MapId = this.mapId): void {
-    const spec = MAPS[mapId] ?? MAPS.quarantine_street;
+    const spec = MAPS[mapId] ?? MAPS.overgrown_grassland;
     this.obstacles = spec.obstacles.map((obs) => ({ ...obs }));
     this.spawnBarrels(spec.barrelCount);
   }
@@ -3827,7 +3827,7 @@ export class DeadReignEngine {
   }
 
   private renderArenaFloor(ctx: CanvasRenderingContext2D): void {
-    const mapSpec = MAPS[this.mapId] ?? MAPS.quarantine_street;
+    const mapSpec = MAPS[this.mapId] ?? MAPS.overgrown_grassland;
     ctx.fillStyle = mapSpec.floorColor;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
@@ -3945,7 +3945,157 @@ export class DeadReignEngine {
 
   private renderObstacles(ctx: CanvasRenderingContext2D): void {
     for (const obs of this.obstacles) {
-      if (obs.kind === 'barrier') {
+      if (obs.kind === 'tree_cluster') {
+        const cx = obs.x + obs.w / 2;
+        const cy = obs.y + obs.h / 2;
+        const r = Math.min(obs.w, obs.h) * 0.5;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.arc(cx + 6, cy + 8, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = this.mapId === 'plague_swamp' ? '#1a2e19' : '#14532d';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = this.mapId === 'plague_swamp' ? '#365314' : '#15803d';
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.14, cy - r * 0.14, r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = this.mapId === 'plague_swamp' ? '#4d7c0f' : '#22c55e';
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.22, cy - r * 0.22, r * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (obs.kind === 'moss_rock') {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 24);
+        ctx.fill();
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.42)';
+        ctx.beginPath();
+        ctx.roundRect(obs.x + 12, obs.y + 10, obs.w * 0.52, obs.h * 0.44, 14);
+        ctx.fill();
+      } else if (obs.kind === 'timber_log') {
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 14);
+        ctx.fill();
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        if (this.mapId === 'frostbite_tundra') {
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+          ctx.fillRect(obs.x + 6, obs.y + 8, obs.w * 0.45, obs.h - 16);
+        }
+      } else if (obs.kind === 'sandstone_rock') {
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 18);
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.roundRect(obs.x + 16, obs.y + 14, obs.w - 32, obs.h - 28, 10);
+        ctx.fill();
+      } else if (obs.kind === 'cactus_cluster') {
+        const cx = obs.x + obs.w / 2;
+        const cy = obs.y + obs.h / 2;
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.min(obs.w, obs.h) * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#16a34a';
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx - 18, cy - 10, 10, 0, Math.PI * 2);
+        ctx.arc(cx + 18, cy + 10, 10, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (obs.kind === 'swamp_dock') {
+        ctx.fillStyle = '#422006';
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = 'rgba(132, 204, 22, 0.35)';
+        for (let px = obs.x + 18; px < obs.x + obs.w - 10; px += 24) {
+          ctx.beginPath();
+          ctx.moveTo(px, obs.y + 3);
+          ctx.lineTo(px, obs.y + obs.h - 3);
+          ctx.stroke();
+        }
+      } else if (obs.kind === 'crypt') {
+        ctx.fillStyle = '#1e1b2e';
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.fillStyle = '#312e4a';
+        ctx.fillRect(obs.x + 14, obs.y + 14, obs.w - 28, obs.h - 28);
+        ctx.fillStyle = '#c084fc';
+        const cx = obs.x + obs.w / 2;
+        const cy = obs.y + obs.h / 2;
+        ctx.fillRect(cx - 3, cy - 14, 6, 28);
+        ctx.fillRect(cx - 10, cy - 6, 20, 6);
+      } else if (obs.kind === 'tombstone') {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, [18, 18, 4, 4]);
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(obs.x + obs.w / 2 - 2, obs.y + 14, 4, 22);
+        ctx.fillRect(obs.x + obs.w / 2 - 8, obs.y + 20, 16, 4);
+      } else if (obs.kind === 'iron_fence') {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.fillStyle = '#e2e8f0';
+        for (let sx = obs.x + 10; sx < obs.x + obs.w - 8; sx += 18) {
+          ctx.fillRect(sx, obs.y + 4, 4, obs.h - 8);
+        }
+      } else if (obs.kind === 'ice_glacier') {
+        ctx.fillStyle = 'rgba(14, 116, 144, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 16);
+        ctx.fill();
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(obs.x + 12, obs.y + 12);
+        ctx.lineTo(obs.x + obs.w - 16, obs.y + 16);
+        ctx.lineTo(obs.x + obs.w * 0.45, obs.y + obs.h - 14);
+        ctx.closePath();
+        ctx.fill();
+      } else if (obs.kind === 'obsidian_rock') {
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 16);
+        ctx.fill();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(obs.x + 16, obs.y + 18);
+        ctx.lineTo(obs.x + obs.w - 18, obs.y + obs.h - 18);
+        ctx.stroke();
+      } else if (obs.kind === 'barrier') {
         ctx.fillStyle = '#334155';
         ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
         ctx.strokeStyle = '#475569';
@@ -3965,33 +4115,6 @@ export class DeadReignEngine {
         ctx.stroke();
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(obs.x + 24, obs.y + 8, obs.w - 48, obs.h - 16);
-      } else if (obs.kind === 'glass_wall') {
-        ctx.fillStyle = 'rgba(14, 116, 144, 0.42)';
-        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
-      } else if (obs.kind === 'train_car') {
-        ctx.fillStyle = '#27272a';
-        ctx.beginPath();
-        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 8);
-        ctx.fill();
-        ctx.strokeStyle = '#a1a1aa';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(obs.x + 10, obs.y + 6, obs.w - 20, 6);
-      } else if (obs.kind === 'helipad_crate') {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-        ctx.beginPath();
-        ctx.moveTo(obs.x + 8, obs.y + 8);
-        ctx.lineTo(obs.x + obs.w - 8, obs.y + obs.h - 8);
-        ctx.stroke();
       } else {
         ctx.fillStyle = '#292524';
         ctx.fillRect(obs.x, obs.y, obs.w, obs.h);

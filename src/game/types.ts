@@ -10,13 +10,12 @@ export type Faction = 'zombie' | 'human';
 export type HumanClassId = 'scout' | 'breacher' | 'marksman' | 'pyro' | 'medic' | 'heavy';
 
 export type MapId =
-  | 'quarantine_street'
-  | 'bio_lab'
-  | 'metro_depot'
-  | 'rooftop_helipad'
-  | 'ancient_ruins'
-  | 'bio_reactor'
-  | 'cyber_vault';
+  | 'overgrown_grassland'
+  | 'scorched_desert'
+  | 'plague_swamp'
+  | 'cursed_graveyard'
+  | 'frostbite_tundra'
+  | 'ashen_wasteland';
 
 export interface MapSpec {
   id: MapId;
@@ -302,7 +301,21 @@ export interface Obstacle {
   y: number;
   w: number;
   h: number;
-  kind: 'barrier' | 'car' | 'crate_block' | 'glass_wall' | 'train_car' | 'helipad_crate';
+  kind:
+    | 'barrier'
+    | 'car'
+    | 'crate_block'
+    | 'tree_cluster'
+    | 'moss_rock'
+    | 'timber_log'
+    | 'sandstone_rock'
+    | 'cactus_cluster'
+    | 'swamp_dock'
+    | 'tombstone'
+    | 'crypt'
+    | 'iron_fence'
+    | 'ice_glacier'
+    | 'obsidian_rock';
 }
 
 export interface Barrel {

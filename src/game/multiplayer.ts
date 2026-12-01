@@ -144,7 +144,7 @@ class MultiplayerClient {
             isPublic: false,
             hostId: this.playerId,
             started: false,
-            mapId: 'quarantine_street',
+            mapId: 'overgrown_grassland',
             noBots: false,
             wave: 1,
             zombieScore: 0,
@@ -251,7 +251,7 @@ class MultiplayerClient {
       isPublic: Boolean(doc.isPublic),
       hostId: doc.hostId,
       started: Boolean(doc.started),
-      mapId: doc.mapId || 'quarantine_street',
+      mapId: doc.mapId || 'overgrown_grassland',
       noBots: Boolean(doc.noBots),
       wave: doc.wave || 1,
       zombieScore: doc.zombieScore || 0,
@@ -408,7 +408,7 @@ class MultiplayerClient {
     name: string,
     team: Faction,
     humanClass: HumanClassId,
-    mapId: MapId = 'quarantine_street',
+    mapId: MapId = 'overgrown_grassland',
     noBots = false,
     isPublic = true
   ): void {
@@ -468,7 +468,7 @@ class MultiplayerClient {
     name: string,
     team: Faction,
     humanClass: HumanClassId,
-    mapId: MapId = 'quarantine_street',
+    mapId: MapId = 'overgrown_grassland',
     noBots = false
   ): void {
     if (!this.playerId) this.connect();

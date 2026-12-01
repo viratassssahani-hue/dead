@@ -56,11 +56,24 @@ export const MiniMapPreview: React.FC<MiniMapPreviewProps> = ({
           />
 
           {/* Arena Landmark Center */}
-          {map.id === 'rooftop_helipad' && (
-            <circle cx="1200" cy="850" r="240" fill="none" stroke={map.accentColor} strokeWidth="18" opacity="0.35" />
+          {map.id === 'overgrown_grassland' && (
+            <path
+              d="M 380 850 C 850 640, 1550 1060, 2020 850"
+              fill="none"
+              stroke="#a16207"
+              strokeWidth="85"
+              strokeLinecap="round"
+              opacity="0.32"
+            />
           )}
-          {(map.id === 'bio_lab' || map.id === 'bio_reactor' || map.id === 'ancient_ruins') && (
-            <circle cx="1200" cy="850" r="210" fill="none" stroke={map.accentColor} strokeWidth="14" opacity="0.32" />
+          {map.id === 'scorched_desert' && (
+            <ellipse cx="1200" cy="850" rx="340" ry="210" fill="none" stroke="#f59e0b" strokeWidth="18" opacity="0.32" />
+          )}
+          {(map.id === 'plague_swamp' || map.id === 'cursed_graveyard' || map.id === 'ashen_wasteland') && (
+            <circle cx="1200" cy="850" r="230" fill="none" stroke={map.accentColor} strokeWidth="16" opacity="0.34" />
+          )}
+          {map.id === 'frostbite_tundra' && (
+            <ellipse cx="1200" cy="850" rx="380" ry="240" fill="#38bdf8" opacity="0.16" />
           )}
 
           {/* Arena Border */}
@@ -80,11 +93,25 @@ export const MiniMapPreview: React.FC<MiniMapPreviewProps> = ({
             const fill =
               o.kind === 'car'
                 ? '#64748b'
-                : o.kind === 'glass_wall'
-                  ? '#38bdf8'
-                  : o.kind === 'train_car'
-                    ? '#a1a1aa'
-                    : map.accentColor;
+                : o.kind === 'tree_cluster' || o.kind === 'cactus_cluster'
+                  ? '#22c55e'
+                  : o.kind === 'sandstone_rock'
+                    ? '#d97706'
+                    : o.kind === 'timber_log' || o.kind === 'swamp_dock'
+                      ? '#92400e'
+                      : o.kind === 'ice_glacier'
+                        ? '#38bdf8'
+                        : o.kind === 'crypt' || o.kind === 'tombstone'
+                          ? '#94a3b8'
+                          : o.kind === 'obsidian_rock'
+                            ? '#ea580c'
+                            : map.accentColor;
+            const round =
+              o.kind === 'tree_cluster' || o.kind === 'moss_rock' || o.kind === 'cactus_cluster'
+                ? '45'
+                : o.kind === 'car'
+                  ? '18'
+                  : '10';
             return (
               <rect
                 key={o.id}
@@ -92,9 +119,9 @@ export const MiniMapPreview: React.FC<MiniMapPreviewProps> = ({
                 y={o.y}
                 width={o.w}
                 height={o.h}
-                rx={o.kind === 'car' || o.kind === 'train_car' ? '18' : '10'}
+                rx={round}
                 fill={fill}
-                opacity="0.82"
+                opacity="0.86"
               />
             );
           })}

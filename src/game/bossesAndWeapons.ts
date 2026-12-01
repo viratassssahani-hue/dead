@@ -231,7 +231,7 @@ export function drawBossSpecialTelegraph(
 }
 
 /**
- * Renders distinct bespoke floor landmarks for ALL 7 battlefield maps.
+ * Renders distinct bespoke floor landmarks for ALL 6 zombie biome maps.
  */
 export function renderMapFloorDetails(
   ctx: CanvasRenderingContext2D,
@@ -242,111 +242,148 @@ export function renderMapFloorDetails(
   const cx = worldW / 2;
   const cy = worldH / 2;
 
-  if (mapId === 'quarantine_street') {
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.09)';
-    for (let i = -4; i <= 4; i++) {
-      ctx.fillRect(cx + i * 74 - 18, cy - 220, 36, 10);
-      ctx.fillRect(cx + i * 74 - 18, cy + 210, 36, 10);
-    }
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.08)';
-    ctx.fillRect(cx - 420, cy - 12, 840, 24);
-  } else if (mapId === 'bio_lab') {
-    ctx.strokeStyle = 'rgba(16, 185, 129, 0.16)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 175, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 90, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (mapId === 'metro_depot') {
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
-    ctx.lineWidth = 5;
-    for (const railY of [497, 520, 1190, 1213]) {
-      ctx.beginPath();
-      ctx.moveTo(40, railY);
-      ctx.lineTo(worldW - 40, railY);
-      ctx.stroke();
-    }
-  } else if (mapId === 'rooftop_helipad') {
+  if (mapId === 'overgrown_grassland') {
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 210, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.font = '800 180px "Barlow Condensed", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('H', cx, cy + 6);
-    ctx.restore();
-  } else if (mapId === 'ancient_ruins') {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.2)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 240, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 145, 0, Math.PI * 2);
-    ctx.stroke();
-    // Sun glyph rays
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
+    // Mossy grass patches & winding dirt infection trail
+    const patches = [
+      [480, 420, 170],
+      [1820, 440, 190],
+      [620, 1280, 200],
+      [1760, 1260, 165],
+      [1200, 560, 140],
+      [1200, 1140, 140],
+    ];
+    for (const [px, py, r] of patches) {
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.08)';
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 145, cy + Math.sin(a) * 145);
-      ctx.lineTo(cx + Math.cos(a) * 240, cy + Math.sin(a) * 240);
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Winding dirt path between spawns
+    ctx.strokeStyle = 'rgba(120, 90, 58, 0.28)';
+    ctx.lineWidth = 86;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(380, cy);
+    ctx.bezierCurveTo(850, cy - 210, 1550, cy + 210, worldW - 380, cy);
+    ctx.stroke();
+
+    // Scattered grass blades
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.22)';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 36; i++) {
+      const gx = 160 + ((i * 397) % (worldW - 320));
+      const gy = 160 + ((i * 541) % (worldH - 320));
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx - 5, gy - 12);
+      ctx.moveTo(gx + 5, gy);
+      ctx.lineTo(gx + 8, gy - 13);
       ctx.stroke();
     }
     ctx.restore();
-  } else if (mapId === 'bio_reactor') {
-    const pulse = 0.75 + Math.sin(performance.now() * 0.004) * 0.25;
+  } else if (mapId === 'scorched_desert') {
     ctx.save();
-    ctx.fillStyle = `rgba(34, 197, 94, ${0.12 * pulse})`;
+    // Sweeping sand dune ridges
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.14)';
+    ctx.lineWidth = 6;
+    for (let y = 260; y <= worldH - 240; y += 260) {
+      ctx.beginPath();
+      ctx.moveTo(80, y);
+      ctx.bezierCurveTo(700, y - 90, 1650, y + 90, worldW - 80, y - 20);
+      ctx.stroke();
+    }
+    // Cracked dry oasis basin in center
+    ctx.fillStyle = 'rgba(217, 119, 6, 0.12)';
     ctx.beginPath();
-    ctx.arc(cx, cy, 220, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 340, 210, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.28)';
-    ctx.lineWidth = 5;
-    ctx.setLineDash([18, 12]);
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.2)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  } else if (mapId === 'plague_swamp') {
+    const pulse = 0.78 + Math.sin(performance.now() * 0.0035) * 0.22;
+    ctx.save();
+    // Bubbling toxic mire pools
+    const pools = [
+      [cx, cy, 240],
+      [740, 1080, 155],
+      [1660, 620, 155],
+      [1200, 320, 120],
+      [1200, 1380, 120],
+    ];
+    for (const [px, py, r] of pools) {
+      ctx.fillStyle = `rgba(132, 204, 22, ${0.12 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(163, 230, 53, 0.24)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (mapId === 'cursed_graveyard') {
+    ctx.save();
+    // Cobblestone cross paths
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.fillRect(140, cy - 58, worldW - 280, 116);
+    ctx.fillRect(cx - 58, 140, 116, worldH - 280);
+    // Necrotic ritual ring
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.24)';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(cx, cy, 220, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 225, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 160, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, 115, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
-  } else if (mapId === 'cyber_vault') {
+  } else if (mapId === 'frostbite_tundra') {
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
-    ctx.lineWidth = 3;
-    // Central Hexagon Vault
+    // Frozen ice sheet center
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
     ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
-      const px = cx + Math.cos(a) * 195;
-      const py = cy + Math.sin(a) * 195;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
+    ctx.ellipse(cx, cy, 380, 240, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+    ctx.lineWidth = 3;
     ctx.stroke();
-    // Circuit lines radiating out
-    ctx.strokeStyle = 'rgba(129, 140, 248, 0.16)';
-    for (const [dx, dy] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-    ]) {
+    // Ice crack lines
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
       ctx.beginPath();
-      ctx.moveTo(cx + dx * 195, cy + dy * 195);
-      ctx.lineTo(cx + dx * 560, cy + dy * 420);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * 290, cy + Math.sin(a) * 190);
       ctx.stroke();
     }
+    ctx.restore();
+  } else if (mapId === 'ashen_wasteland') {
+    const glow = 0.72 + Math.sin(performance.now() * 0.0045) * 0.28;
+    ctx.save();
+    // Glowing magma fissures
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.26 * glow})`;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(260, 320);
+    ctx.lineTo(820, 680);
+    ctx.lineTo(1200, 850);
+    ctx.lineTo(1580, 1020);
+    ctx.lineTo(2140, 1380);
+    ctx.moveTo(2140, 320);
+    ctx.lineTo(1540, 680);
+    ctx.lineTo(1200, 850);
+    ctx.lineTo(860, 1020);
+    ctx.lineTo(260, 1380);
+    ctx.stroke();
+    // Central scorched caldera
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.12 * glow})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 240, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 }

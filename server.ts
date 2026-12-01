@@ -8,13 +8,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 type Faction = 'zombie' | 'human';
-type MapId = 'quarantine_street' | 'bio_lab' | 'metro_depot' | 'rooftop_helipad';
+type MapId =
+  | 'overgrown_grassland'
+  | 'scorched_desert'
+  | 'plague_swamp'
+  | 'cursed_graveyard'
+  | 'frostbite_tundra'
+  | 'ashen_wasteland';
 
 const VALID_MAPS = new Set<MapId>([
-  'quarantine_street',
-  'bio_lab',
-  'metro_depot',
-  'rooftop_helipad',
+  'overgrown_grassland',
+  'scorched_desert',
+  'plague_swamp',
+  'cursed_graveyard',
+  'frostbite_tundra',
+  'ashen_wasteland',
 ]);
 
 interface RoomPlayer {
@@ -51,8 +59,8 @@ interface Room {
 const rooms = new Map<string, Room>();
 
 function normalizeMapId(raw: unknown): MapId {
-  const val = String(raw || 'quarantine_street') as MapId;
-  return VALID_MAPS.has(val) ? val : 'quarantine_street';
+  const val = String(raw || 'overgrown_grassland') as MapId;
+  return VALID_MAPS.has(val) ? val : 'overgrown_grassland';
 }
 
 function generateRoomCode(): string {
