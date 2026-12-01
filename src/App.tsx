@@ -451,7 +451,8 @@ export default function App() {
       )}
 
       {hud.phase === 'PLAYING' && showTouchControls && (
-        <QuickWeaponBar
+        <>
+<QuickWeaponBar
             activeWeapon={hud.activeWeapon}
             weapons={hud.weapons}
             onSelectWeapon={handleSelectWeapon}
@@ -465,6 +466,7 @@ export default function App() {
           onCombo={() => engineRef.current?.triggerCombo()}
           onBossUlt={() => engineRef.current?.triggerBossUlt()}
         />
+</>
       )}
 
       <button type="button" onClick={() => setShowShopModal(true)} className="fixed top-2 right-12 z-40 rounded-lg border border-amber-400/60 bg-[#0b100d]/90 px-2.5 py-1.5 text-xs font-bold text-amber-300 shadow-lg cursor-pointer">🪙 {coins} Shop</button>
