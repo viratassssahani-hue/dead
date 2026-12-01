@@ -32,21 +32,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onBossUlt,
 }) => {
   const leftZoneRef = useRef<HTMLDivElement>(null);
-  const rightZoneRef = useRef<HTMLDivElement>(null);
   const [boss, setBoss] = useState(() => bossTransform.getSnapshot());
+  const [isShooting, setIsShooting] = useState(false);
 
   useEffect(() => bossTransform.subscribe(() => setBoss(bossTransform.getSnapshot())), []);
 
   const [leftStick, setLeftStick] = useState<FloatingStickState>({
-    active: false,
-    pointerId: null,
-    originX: 0,
-    originY: 0,
-    knobX: 0,
-    knobY: 0,
-  });
-
-  const [rightStick, setRightStick] = useState<FloatingStickState>({
     active: false,
     pointerId: null,
     originX: 0,
@@ -95,32 +86,16 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     onMoveVector(0, 0);
   };
 
-  const handleRightPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleShootDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = rightZoneRef.current?.getBoundingClientRect();
-    const ox = rect ? e.clientX - rect.left : 64;
-    const oy = rect ? e.clientY - rect.top : 64;
-    setRightStick({ active: true, pointerId: e.pointerId, originX: ox, originY: oy, knobX: 0, knobY: 0 });
+    setIsShooting(true);
     onAimStick(0, 0, true);
   };
 
-  const handleRightPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!rightStick.active || rightStick.pointerId !== e.pointerId) return;
-    const rect = rightZoneRef.current?.getBoundingClientRect();
-    const res = computeDelta(
-      rightStick.originX,
-      rightStick.originY,
-      rect ? e.clientX - rect.left : 0,
-      rect ? e.clientY - rect.top : 0
-    );
-    setRightStick((prev) => ({ ...prev, knobX: res.kx, knobY: res.ky }));
-    onAimStick(res.nx, res.ny, true);
-  };
-
-  const handleRightPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (rightStick.pointerId !== e.pointerId) return;
-    setRightStick({ active: false, pointerId: null, originX: 0, originY: 0, knobX: 0, knobY: 0 });
+  const handleShootUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    setIsShooting(false);
     onAimStick(0, 0, false);
   };
 
@@ -196,7 +171,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           </span>
         </button>
 
-        {/* Top-Right of Shoot Stick: COMBO */}
+        {/* Top-Right of Shoot Button: COMBO */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -208,7 +183,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           COMBO
         </button>
 
-        {/* Top-Left of Shoot Stick: RLD */}
+        {/* Top-Left of Shoot Button: RLD */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -220,7 +195,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           RLD
         </button>
 
-        {/* Bottom-Left of Shoot Stick: SPRINT */}
+        {/* Bottom-Left of Shoot Button: SPRINT */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -242,39 +217,23 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           <span className="relative z-10">SPRINT</span>
         </button>
 
-        {/* Aim & Fire Joystick */}
-        <div
-          ref={rightZoneRef}
-          onPointerDown={handleRightPointerDown}
-          onPointerMove={handleRightPointerMove}
-          onPointerUp={handleRightPointerUp}
-          onPointerCancel={handleRightPointerUp}
-          style={{ touchAction: 'none' }}
-          className="pointer-events-auto relative w-32 h-32 flex items-center justify-center"
-          aria-label="Aim and Fire Joystick"
-        >
-          <div
-            className={`w-24 h-24 rounded-full border-2 border-rose-400/50 bg-slate-950/35 flex items-center justify-center transition-opacity ${
-              rightStick.active ? 'opacity-20' : 'opacity-100'
+        {/* Press & Hold SHOOT Button */}
+        <div className="relative w-32 h-32 flex items-center justify-center">
+          <button
+            type="button"
+            onPointerDown={handleShootDown}
+            onPointerUp={handleShootUp}
+            onPointerCancel={handleShootUp}
+            style={{ touchAction: 'none' }}
+            aria-label="Shoot Button"
+            className={`pointer-events-auto w-24 h-24 rounded-full border-4 flex items-center justify-center font-black tracking-wider text-sm shadow-xl transition-transform cursor-pointer select-none ${
+              isShooting
+                ? 'scale-90 bg-rose-500 border-rose-100 text-white shadow-rose-500/50'
+                : 'bg-rose-600/90 border-rose-300/80 text-rose-50 shadow-rose-900/40'
             }`}
           >
-            <div className="w-10 h-10 rounded-full bg-rose-500/85 border-2 border-rose-200 shadow-md" />
-          </div>
-
-          {rightStick.active && (
-            <div
-              className="absolute w-24 h-24 -ml-12 -mt-12 rounded-full border-2 border-rose-400/80 bg-slate-950/50 flex items-center justify-center pointer-events-none"
-              style={{ left: rightStick.originX, top: rightStick.originY }}
-            >
-              <div
-                className="w-11 h-11 rounded-full bg-rose-500/90 border-2 border-rose-100 shadow-lg"
-                style={{ transform: `translate3d(${rightStick.knobX}px, ${rightStick.knobY}px, 0)` }}
-              />
-            </div>
-          )}
-          <span className="absolute bottom-0 text-[10px] font-semibold text-rose-300 tracking-wide pointer-events-none">
             SHOOT
-          </span>
+          </button>
         </div>
       </div>
     </div>
