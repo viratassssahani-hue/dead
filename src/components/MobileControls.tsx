@@ -32,6 +32,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onBossUlt,
 }) => {
   const leftZoneRef = useRef<HTMLDivElement>(null);
+  const lastDirRef = useRef<{ x: number; y: number }>({ x: 1, y: 0 });
+  const shootingRef = useRef(false);
+
   const [boss, setBoss] = useState(() => bossTransform.getSnapshot());
   const [isShooting, setIsShooting] = useState(false);
 
@@ -78,6 +81,16 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     );
     setLeftStick((prev) => ({ ...prev, knobX: res.kx, knobY: res.ky }));
     onMoveVector(res.nx, res.ny);
+
+    const mag = Math.hypot(res.nx, res.ny);
+    if (mag > 0.15) {
+      const ux = res.nx / mag;
+      const uy = res.ny / mag;
+      lastDirRef.current = { x: ux, y: uy };
+      if (shootingRef.current) {
+        onAimStick(ux, uy, true);
+      }
+    }
   };
 
   const handleLeftPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -89,12 +102,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const handleShootDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    shootingRef.current = true;
     setIsShooting(true);
-    onAimStick(0, 0, true);
+    onAimStick(lastDirRef.current.x, lastDirRef.current.y, true);
   };
 
   const handleShootUp = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    shootingRef.current = false;
     setIsShooting(false);
     onAimStick(0, 0, false);
   };
