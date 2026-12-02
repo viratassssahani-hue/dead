@@ -434,8 +434,9 @@ export function drawPlayerSkinModelAccents(
   switch (skinId) {
     case 'cyber_ninja':
     case 'cyber':
+    case 'neon_samurai':
       // Flowing neon headband tails + cyber visor stripe
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = skinId === 'neon_samurai' ? '#60a5fa' : '#38bdf8';
       ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-radius * 0.45, -4);
@@ -447,9 +448,10 @@ export function drawPlayerSkinModelAccents(
 
     case 'hazmat_suit':
     case 'toxic_mutant':
+    case 'doom_trooper':
       // Bio-tank on back + glowing green tubes
       ctx.fillStyle = skinId === 'hazmat_suit' ? '#ca8a04' : '#15803d';
-      ctx.strokeStyle = skinId === 'hazmat_suit' ? '#fef08a' : '#86efac';
+      ctx.strokeStyle = skinId === 'hazmat_suit' ? '#fef08a' : skinId === 'doom_trooper' ? '#bef264' : '#86efac';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.roundRect(-radius - 4, -8, 8, 16, 3);
@@ -475,9 +477,10 @@ export function drawPlayerSkinModelAccents(
 
     case 'crimson_knight':
     case 'reaper':
+    case 'eclipse_king':
       // Armored pauldrons & horned crest
-      ctx.fillStyle = '#7f1d1d';
-      ctx.strokeStyle = '#f87171';
+      ctx.fillStyle = skinId === 'eclipse_king' ? '#9f1239' : '#7f1d1d';
+      ctx.strokeStyle = skinId === 'eclipse_king' ? '#fda4af' : '#f87171';
       ctx.lineWidth = 1.8;
       for (const side of [-1, 1]) {
         ctx.beginPath();

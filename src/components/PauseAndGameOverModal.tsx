@@ -21,8 +21,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   const isZombie = hud.faction === 'zombie';
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-sm rounded-xl bg-[#0e1511] border border-slate-700 p-6 text-slate-100 shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-sm rounded-2xl bg-[#090e0b] border border-white/12 p-6 text-slate-100 shadow-2xl">
         <h2 className="font-display text-3xl font-bold tracking-wide mb-1">
           {hud.isMultiplayer ? 'Match Paused' : 'Hunt Paused'}
         </h2>
@@ -35,7 +35,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <button
             type="button"
             onClick={onResume}
-            className="min-h-[44px] w-full px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] font-semibold text-sm transition-colors cursor-pointer"
+            className="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#05140d] font-bold text-sm transition-colors cursor-pointer"
           >
             Resume Match
           </button>
@@ -43,7 +43,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onOpenMutations}
-              className="min-h-[44px] w-full px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+              className="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
             >
               Mutation Trees ({hud.mutationPoints} Pts)
             </button>
@@ -51,21 +51,21 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <button
             type="button"
             onClick={onOpenAchievements}
-            className="min-h-[44px] w-full px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-200 font-medium text-sm transition-colors cursor-pointer"
+            className="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-amber-200 font-medium text-sm transition-colors cursor-pointer"
           >
             Badges ({hud.achievements.filter((a) => a.unlocked).length}/{hud.achievements.length})
           </button>
           <button
             type="button"
             onClick={onRestart}
-            className="min-h-[44px] w-full px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium text-sm transition-colors cursor-pointer"
+            className="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-white/[0.02] hover:bg-white/[0.06] border border-white/10 text-slate-200 font-medium text-sm transition-colors cursor-pointer"
           >
             Restart Run
           </button>
           <button
             type="button"
             onClick={onQuitToTitle}
-            className="min-h-[44px] w-full px-4 py-2.5 rounded-lg text-slate-400 hover:text-slate-200 font-medium text-sm transition-colors cursor-pointer"
+            className="min-h-[44px] w-full px-4 py-2.5 rounded-xl text-slate-400 hover:text-slate-200 font-medium text-sm transition-colors cursor-pointer"
           >
             {hud.isMultiplayer ? 'Leave Room & Return' : 'Return to Title'}
           </button>
@@ -93,10 +93,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const localWon = isPvpWinScreen && hud.pvpWinner === hud.faction;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/82 backdrop-blur-sm p-4">
       <div
-        className={`w-full max-w-md rounded-xl bg-[#0e1511] border p-6 text-slate-100 shadow-2xl ${
-          localWon ? 'border-emerald-400/60' : 'border-rose-500/40'
+        className={`w-full max-w-md rounded-2xl bg-[#090e0b] border p-6 text-slate-100 shadow-2xl ${
+          localWon ? 'border-emerald-400/50' : 'border-rose-500/40'
         }`}
       >
         <h2
@@ -184,14 +184,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           <button
             type="button"
             onClick={onPlayAgain}
-            className="min-h-[46px] flex-1 px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[46px] flex-1 px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#05140d] font-bold text-sm transition-colors cursor-pointer whitespace-nowrap"
           >
             Play Again
           </button>
           <button
             type="button"
             onClick={onQuitToTitle}
-            className="min-h-[46px] px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
           >
             Title Screen
           </button>

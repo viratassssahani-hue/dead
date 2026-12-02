@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { bossTransform } from '../game/bossTransform';
+import { IconBolt, IconCrosshair, IconCrown, IconReload, IconShield } from './TacticalIcons';
 
 interface MobileControlsProps {
   dashCooldownRatio: number;
@@ -128,7 +129,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const s3Pct = Math.round((1 - Math.min(1, boss.special3Cooldown / Math.max(0.1, boss.special3Max))) * 100);
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex items-end justify-between px-2.5 sm:px-6 pb-1">
+    <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex items-end justify-between px-3 sm:px-6 pb-1">
       {/* Left Floating Movement Stick */}
       <div
         ref={leftZoneRef}
@@ -141,32 +142,29 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         aria-label="Move Joystick"
       >
         <div
-          className={`w-22 h-22 sm:w-24 sm:h-24 rounded-full border-2 border-slate-500/40 bg-slate-950/35 flex items-center justify-center transition-opacity ${
-            leftStick.active ? 'opacity-20' : 'opacity-100'
+          className={`w-24 h-24 rounded-full border border-white/15 bg-[#080c0a]/55 backdrop-blur-sm flex items-center justify-center transition-opacity shadow-lg ${
+            leftStick.active ? 'opacity-15' : 'opacity-100'
           }`}
         >
-          <div className="w-9 h-9 rounded-full bg-emerald-400/75 border-2 border-emerald-200 shadow-md" />
+          <div className="w-10 h-10 rounded-full bg-white/15 border border-emerald-400/60 shadow-inner" />
         </div>
 
         {leftStick.active && (
           <div
-            className="absolute w-24 h-24 -ml-12 -mt-12 rounded-full border-2 border-emerald-400/70 bg-slate-950/50 flex items-center justify-center pointer-events-none"
+            className="absolute w-24 h-24 -ml-12 -mt-12 rounded-full border border-emerald-400/65 bg-[#080c0a]/65 backdrop-blur-sm flex items-center justify-center pointer-events-none"
             style={{ left: leftStick.originX, top: leftStick.originY }}
           >
             <div
-              className="w-11 h-11 rounded-full bg-emerald-400/90 border-2 border-emerald-100 shadow-lg"
+              className="w-11 h-11 rounded-full bg-emerald-400/85 border border-emerald-100 shadow-lg"
               style={{ transform: `translate3d(${leftStick.knobX}px, ${leftStick.knobY}px, 0)` }}
             />
           </div>
         )}
-        <span className="absolute bottom-0 text-[10px] font-semibold text-slate-400 tracking-wide pointer-events-none">
-          MOVE
-        </span>
       </div>
 
-      {/* Right Action Cluster — guaranteed >=6px separation across every button */}
-      <div className="relative w-48 h-[168px] flex items-end justify-end">
-        {/* Boss Special 3 — directly above Skill 1 when transformed */}
+      {/* Right Tactical Action Cluster */}
+      <div className="relative w-52 h-[176px] flex items-end justify-end">
+        {/* Boss Special 3 */}
         {isBossActive && (
           <button
             type="button"
@@ -175,31 +173,28 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               e.stopPropagation();
               onBossSpecial3?.();
             }}
-            className={`pointer-events-auto absolute bottom-[130px] right-0 z-20 overflow-hidden h-8 w-[92px] rounded-xl border-2 px-1.5 text-[10px] font-black shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap ${
+            className={`pointer-events-auto absolute bottom-[134px] right-0 z-20 overflow-hidden h-9 w-[96px] rounded-xl border px-2 text-[11px] font-bold shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
               s3Ready
                 ? isZombieBoss
-                  ? 'bg-gradient-to-r from-fuchsia-500 to-emerald-400 border-emerald-100 text-slate-950'
-                  : 'bg-gradient-to-r from-rose-500 to-amber-300 border-amber-100 text-slate-950'
-                : 'bg-slate-950/90 border-slate-600 text-slate-400'
+                  ? 'bg-fuchsia-500/90 border-fuchsia-200 text-slate-950'
+                  : 'bg-amber-400/95 border-amber-100 text-slate-950'
+                : 'bg-[#080c0a]/85 border-white/15 text-slate-300'
             }`}
           >
             {!s3Ready && (
               <div
-                className="absolute inset-y-0 left-0 bg-slate-500/35"
+                className="absolute inset-y-0 left-0 bg-white/15"
                 style={{ width: `${s3Pct}%` }}
               />
             )}
-            <span className="relative z-10">
-              {s3Ready
-                ? isZombieBoss
-                  ? '🦴 LANCE'
-                  : '☄ ORBIT'
-                : `${boss.special3Cooldown.toFixed(1)}s`}
+            <IconBolt className="w-3.5 h-3.5 relative z-10 shrink-0" />
+            <span className="relative z-10 font-mono-num">
+              {s3Ready ? (isZombieBoss ? 'LANCE' : 'ORBIT') : `${boss.special3Cooldown.toFixed(1)}s`}
             </span>
           </button>
         )}
 
-        {/* Boss Special 2 — strictly left of Skill 1/3 at right-[98px] */}
+        {/* Boss Special 2 */}
         {isBossActive && (
           <button
             type="button"
@@ -208,31 +203,28 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               e.stopPropagation();
               onBossSpecial2?.();
             }}
-            className={`pointer-events-auto absolute bottom-[112px] right-[98px] z-20 overflow-hidden h-8 w-[78px] rounded-xl border-2 px-1.5 text-[10px] font-black shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap ${
+            className={`pointer-events-auto absolute bottom-[112px] right-[104px] z-20 overflow-hidden h-9 w-[82px] rounded-xl border px-2 text-[11px] font-bold shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
               s2Ready
                 ? isZombieBoss
-                  ? 'bg-gradient-to-r from-emerald-500 to-lime-400 border-lime-200 text-slate-950'
-                  : 'bg-gradient-to-r from-sky-500 to-cyan-300 border-sky-100 text-slate-950'
-                : 'bg-slate-950/90 border-slate-600 text-slate-400'
+                  ? 'bg-emerald-400/95 border-emerald-100 text-slate-950'
+                  : 'bg-sky-400/95 border-sky-100 text-slate-950'
+                : 'bg-[#080c0a]/85 border-white/15 text-slate-300'
             }`}
           >
             {!s2Ready && (
               <div
-                className="absolute inset-y-0 left-0 bg-slate-500/35"
+                className="absolute inset-y-0 left-0 bg-white/15"
                 style={{ width: `${s2Pct}%` }}
               />
             )}
-            <span className="relative z-10">
-              {s2Ready
-                ? isZombieBoss
-                  ? '☣ NOVA'
-                  : '🛡 SHLD'
-                : `${boss.special2Cooldown.toFixed(1)}s`}
+            <IconShield className="w-3.5 h-3.5 relative z-10 shrink-0" />
+            <span className="relative z-10 font-mono-num">
+              {s2Ready ? (isZombieBoss ? 'NOVA' : 'SHLD') : `${boss.special2Cooldown.toFixed(1)}s`}
             </span>
           </button>
         )}
 
-        {/* Boss Ult / Move 1 — fixed 92px wide directly above SHOOT */}
+        {/* Boss Ult / Charge Meter */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -240,44 +232,45 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             e.stopPropagation();
             onBossUlt?.();
           }}
-          className={`pointer-events-auto absolute bottom-[92px] right-0 z-20 overflow-hidden h-8 w-[92px] rounded-xl border-2 px-1.5 text-[10px] font-black shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap ${
+          className={`pointer-events-auto absolute bottom-[92px] right-0 z-20 overflow-hidden h-9 w-[96px] rounded-xl border px-2 text-[11px] font-bold shadow-lg active:scale-95 transition cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
             isBossActive
               ? s1Ready
                 ? isZombieBoss
-                  ? 'bg-gradient-to-r from-lime-400 to-emerald-500 border-lime-200 text-slate-950 animate-pulse'
-                  : 'bg-gradient-to-r from-orange-500 to-amber-400 border-amber-200 text-slate-950 animate-pulse'
-                : 'bg-slate-950/90 border-emerald-500/50 text-emerald-200'
+                  ? 'bg-emerald-400 border-emerald-100 text-slate-950'
+                  : 'bg-amber-400 border-amber-100 text-slate-950'
+                : 'bg-[#080c0a]/85 border-emerald-400/40 text-emerald-200'
               : boss.ready
-                ? 'bg-gradient-to-r from-rose-500 to-amber-400 border-amber-200 text-slate-950 animate-bounce'
-                : 'bg-slate-950/90 border-purple-500/60 text-purple-200'
+                ? 'bg-amber-400 border-amber-100 text-slate-950'
+                : 'bg-[#080c0a]/82 backdrop-blur-sm border-white/15 text-slate-200'
           }`}
         >
           {!isBossActive && !boss.ready && (
             <div
-              className="absolute inset-y-0 left-0 bg-purple-600/45"
+              className="absolute inset-y-0 left-0 bg-purple-500/40"
               style={{ width: `${chargePct}%` }}
             />
           )}
           {isBossActive && !s1Ready && (
             <div
-              className="absolute inset-y-0 left-0 bg-emerald-500/35"
+              className="absolute inset-y-0 left-0 bg-emerald-500/30"
               style={{ width: `${s1Pct}%` }}
             />
           )}
+          <IconCrown className="w-3.5 h-3.5 relative z-10 shrink-0" />
           <span className="relative z-10 font-mono-num">
             {isBossActive
               ? s1Ready
                 ? isZombieBoss
-                  ? `💥 SLAM ${boss.activeTimer}s`
-                  : `🚀 MISS ${boss.activeTimer}s`
-                : `👑 ${boss.specialCooldown.toFixed(1)}s`
+                  ? `SLAM ${boss.activeTimer}s`
+                  : `MISS ${boss.activeTimer}s`
+                : `${boss.specialCooldown.toFixed(1)}s`
               : boss.ready
-                ? '🔥 BOSS!'
-                : `⚡ ${boss.killsCharge}/${boss.maxCharge}`}
+                ? 'BOSS'
+                : `${boss.killsCharge}/${boss.maxCharge}`}
           </span>
         </button>
 
-        {/* RLD Button — cleanly left of SHOOT, below Special 2 */}
+        {/* Reload */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -285,12 +278,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             e.stopPropagation();
             onReload();
           }}
-          className="pointer-events-auto absolute bottom-[54px] right-[98px] z-20 w-12 h-12 rounded-full bg-[#0b1116]/95 border-2 border-sky-400/85 text-[10px] font-extrabold text-sky-200 shadow-lg active:scale-90 transition-transform cursor-pointer"
+          aria-label="Reload weapon"
+          className="pointer-events-auto absolute bottom-[56px] right-[104px] z-20 w-12 h-12 rounded-full bg-[#080c0a]/85 backdrop-blur-sm border border-sky-400/50 text-sky-200 shadow-lg active:scale-90 transition-transform cursor-pointer flex flex-col items-center justify-center"
         >
-          RLD
+          <IconReload className="w-4 h-4" />
+          <span className="text-[9px] font-bold tracking-wider mt-0.5">RLD</span>
         </button>
 
-        {/* SPRINT Button — bottom-left of SHOOT */}
+        {/* Sprint / Dash */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -298,10 +293,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             e.stopPropagation();
             onDash();
           }}
-          className={`pointer-events-auto absolute bottom-0 right-[98px] z-20 overflow-hidden w-12 h-12 rounded-full border-2 text-[9px] font-extrabold shadow-lg active:scale-90 transition-transform cursor-pointer ${
+          aria-label="Dash"
+          className={`pointer-events-auto absolute bottom-0 right-[104px] z-20 overflow-hidden w-12 h-12 rounded-full border shadow-lg active:scale-90 transition-transform cursor-pointer flex flex-col items-center justify-center ${
             dashReady
-              ? 'bg-emerald-500/95 border-emerald-200 text-[#04120b]'
-              : 'bg-slate-900/95 border-slate-600 text-slate-400'
+              ? 'bg-emerald-500/90 border-emerald-200 text-[#04120b]'
+              : 'bg-[#080c0a]/85 border-white/15 text-slate-400'
           }`}
         >
           {!dashReady && (
@@ -310,10 +306,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               style={{ height: `${Math.round((1 - dashCooldownRatio) * 100)}%` }}
             />
           )}
-          <span className="relative z-10">SPRINT</span>
+          <IconBolt className="w-4 h-4 relative z-10" />
+          <span className="text-[8px] font-extrabold tracking-wider relative z-10">DASH</span>
         </button>
 
-        {/* Press & Hold SHOOT Button */}
+        {/* Fire Trigger */}
         <div className="relative w-[84px] h-[84px] flex items-center justify-center">
           <button
             type="button"
@@ -322,13 +319,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             onPointerCancel={handleShootUp}
             style={{ touchAction: 'none' }}
             aria-label="Shoot Button"
-            className={`pointer-events-auto w-[84px] h-[84px] rounded-full border-4 flex items-center justify-center font-black tracking-wider text-xs shadow-xl transition-transform cursor-pointer select-none ${
+            className={`pointer-events-auto w-[84px] h-[84px] rounded-full border-2 flex flex-col items-center justify-center font-bold tracking-wider text-[11px] shadow-2xl transition-transform cursor-pointer select-none ${
               isShooting
-                ? 'scale-90 bg-rose-500 border-rose-100 text-white shadow-rose-500/50'
-                : 'bg-rose-600/90 border-rose-300/80 text-rose-50 shadow-rose-900/40'
+                ? 'scale-92 bg-rose-500 border-rose-100 text-white'
+                : 'bg-rose-600/85 backdrop-blur-sm border-rose-300/75 text-rose-50'
             }`}
           >
-            SHOOT
+            <IconCrosshair className="w-6 h-6 mb-0.5" />
+            <span>FIRE</span>
           </button>
         </div>
       </div>

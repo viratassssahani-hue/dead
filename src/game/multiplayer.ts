@@ -1,3 +1,4 @@
+import { type MultiplayerSfxId } from './audio';
 import { p2pTransport } from './p2p';
 import { Faction, HumanClassId, KillFeedItem, MapId } from './types';
 
@@ -10,10 +11,15 @@ export interface RoomMemberInfo {
   humanClass: string;
   x: number;
   y: number;
+  vx?: number;
+  vy?: number;
+  seq?: number;
   angle: number;
   hp: number;
   maxHp: number;
   weapon: string;
+  charSkin?: string;
+  weaponSkin?: string;
   kills: number;
   score: number;
   level: number;
@@ -46,10 +52,15 @@ export type MultiplayerEvent =
       playerId: string;
       x: number;
       y: number;
+      vx?: number;
+      vy?: number;
+      seq?: number;
       angle: number;
       hp: number;
       maxHp: number;
       weapon: string;
+      charSkin?: string;
+      weaponSkin?: string;
       team: Faction;
       humanClass: string;
       level: number;
@@ -90,6 +101,14 @@ export type MultiplayerEvent =
     }
   | { type: 'voice_signal'; fromId: string; signal: Record<string, unknown> }
   | { type: 'peer_ping'; name: string; team: Faction; x: number; y: number; text: string }
+  | {
+      type: 'peer_sfx';
+      playerId: string;
+      name: string;
+      team: Faction;
+      sfxId: MultiplayerSfxId;
+      isKill?: boolean;
+    }
   | { type: 'wave_update'; wave: number }
   | { type: 'p2p_peers_changed'; count: number };
 
@@ -122,10 +141,19 @@ class MultiplayerClient {
   private room: RoomStateInfo | null = null;
   private listeners = new Set<(event: MultiplayerEvent) => void>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollingInFlight = false;
   private lastStatePush = 0;
   private lastEventTs = Date.now();
   private seenEventIds = new Set<string>();
   private matchStartedEmitted = false;
+  private lastP2pPacketAt = new Map<string, number>();
+  private lastPeerSeq = new Map<string, number>();
+  private myLatestState: { name: string; team: Faction; x: number; y: number } = {
+    name: 'Survivor',
+    team: 'zombie',
+    x: 400,
+    y: 400,
+  };
 
   private emit(ev: MultiplayerEvent): void {
     this.listeners.forEach((fn) => {
@@ -137,10 +165,38 @@ class MultiplayerClient {
     });
   }
 
+  private sendP2PSignal(targetId: string, signal: Record<string, unknown>): void {
+    if (!this.room || !this.playerId || this.room.code === 'OFFLINE') return;
+    void fetch(`${FIREBASE_DB_URL}/rooms/${this.room.code}/events.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ts: Date.now(),
+        fromId: this.playerId,
+        payload: {
+          type: 'p2p_signal',
+          targetId,
+          signal,
+        },
+      }),
+    }).catch(() => {});
+  }
+
+  private syncDataChannels(room: RoomStateInfo): void {
+    if (!this.playerId || room.code === 'OFFLINE') return;
+    for (const member of room.players) {
+      if (!member.id || member.id === this.playerId) continue;
+      if (this.playerId < member.id) {
+        void p2pTransport.connectToPeer(member.id, true);
+      }
+    }
+  }
+
   public connect(): void {
     if (!this.playerId) {
       this.playerId = `P_${genId(6)}`;
     }
+    p2pTransport.setSignalSender((targetId, signal) => this.sendP2PSignal(targetId, signal));
     this.emit({ type: 'connected', playerId: this.playerId });
     this.emit({ type: 'p2p_peers_changed', count: p2pTransport.getOpenPeerCount() });
     if (!(this as any)._p2pBound) {
@@ -198,15 +254,27 @@ class MultiplayerClient {
           this.room.started = true;
           this.emit({ type: 'match_started', room: { ...this.room } });
         } else if (msg.type === 'player_state') {
+          const senderId = String(msg.playerId || fromId);
+          const seq = typeof msg.seq === 'number' ? msg.seq : undefined;
+          const prevSeq = this.lastPeerSeq.get(senderId) ?? 0;
+          if (seq !== undefined && seq > 5 && seq < prevSeq) return;
+          if (seq !== undefined) this.lastPeerSeq.set(senderId, seq);
+          this.lastP2pPacketAt.set(senderId, performance.now());
+
           this.emit({
             type: 'peer_state',
-            playerId: String(msg.playerId || fromId),
+            playerId: senderId,
             x: Number(msg.x) || 0,
             y: Number(msg.y) || 0,
+            vx: typeof msg.vx === 'number' ? msg.vx : undefined,
+            vy: typeof msg.vy === 'number' ? msg.vy : undefined,
+            seq,
             angle: Number(msg.angle) || 0,
             hp: Number(msg.hp) || 100,
             maxHp: Number(msg.maxHp) || 100,
             weapon: String(msg.weapon || 'bone_cleaver'),
+            charSkin: typeof msg.charSkin === 'string' ? msg.charSkin : undefined,
+            weaponSkin: typeof msg.weaponSkin === 'string' ? msg.weaponSkin : undefined,
             team: (msg.team as Faction) || 'human',
             humanClass: String(msg.humanClass || 'scout'),
             level: Number(msg.level) || 1,
@@ -222,6 +290,38 @@ class MultiplayerClient {
             y: Number(msg.y) || 0,
             angle: Number(msg.angle) || 0,
             weapon: String(msg.weapon || 'bone_cleaver'),
+          });
+        } else if (msg.type === 'quick_ping') {
+          this.emit({
+            type: 'peer_ping',
+            name: String(msg.name || 'Squad'),
+            team: (msg.team as Faction) || 'zombie',
+            x: Number(msg.x) || 0,
+            y: Number(msg.y) || 0,
+            text: String(msg.text || 'Swarm here!'),
+          });
+        } else if (msg.type === 'peer_sfx' && msg.sfxId) {
+          const senderId = String(msg.playerId || fromId);
+          if (senderId !== this.playerId) {
+            this.emit({
+              type: 'peer_sfx',
+              playerId: senderId,
+              name: String(msg.name || 'Player'),
+              team: (msg.team as Faction) || 'zombie',
+              sfxId: msg.sfxId as MultiplayerSfxId,
+              isKill: Boolean(msg.isKill),
+            });
+          }
+        } else if (msg.type === 'kill_event') {
+          this.emit({
+            type: 'kill_feed',
+            item: {
+              id: Date.now(),
+              killerName: String(msg.killerName || 'Player'),
+              killerTeam: (msg.killerTeam as Faction) || 'zombie',
+              victimName: String(msg.victimName || 'Target'),
+              weaponName: String(msg.weaponName || 'Weapon'),
+            },
           });
         } else if (msg.type === 'pvp_hit' && msg.targetId === this.playerId) {
           this.emit({
@@ -304,11 +404,14 @@ class MultiplayerClient {
     this.stopPolling();
     this.lastEventTs = Date.now() - 1000;
     this.seenEventIds.clear();
+    this.lastP2pPacketAt.clear();
+    this.lastPeerSeq.clear();
     this.matchStartedEmitted = false;
+    this.pollingInFlight = false;
 
     this.pollTimer = setInterval(() => {
       void this.pollRoom(code);
-    }, 180);
+    }, 105);
   }
 
   private stopPolling(): void {
@@ -316,10 +419,12 @@ class MultiplayerClient {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
+    this.pollingInFlight = false;
   }
 
   private async pollRoom(code: string): Promise<void> {
-    if (!this.playerId) return;
+    if (!this.playerId || this.pollingInFlight) return;
+    this.pollingInFlight = true;
     try {
       const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`);
       if (!res.ok) return;
@@ -328,10 +433,11 @@ class MultiplayerClient {
 
       const nextRoom = this.toRoomState(doc);
       this.room = nextRoom;
+      this.syncDataChannels(nextRoom);
       this.emit({ type: 'room_update', room: nextRoom });
       this.emit({
         type: 'p2p_peers_changed',
-        count: Math.max(0, nextRoom.players.length - 1),
+        count: Math.max(p2pTransport.getOpenPeerCount(), Math.max(0, nextRoom.players.length - 1)),
       });
 
       if (nextRoom.started && !this.matchStartedEmitted) {
@@ -339,18 +445,32 @@ class MultiplayerClient {
         this.emit({ type: 'match_started', room: nextRoom });
       }
 
-      // Emit peer states for other players
+      // Emit peer states from HTTP ONLY if direct WebRTC DataChannel hasn't updated this peer recently
+      const nowPerf = performance.now();
       for (const p of nextRoom.players) {
         if (p.id === this.playerId) continue;
+        const lastP2P = this.lastP2pPacketAt.get(p.id) ?? 0;
+        if (nowPerf - lastP2P < 650) continue;
+
+        const seq = typeof p.seq === 'number' ? p.seq : undefined;
+        const prevSeq = this.lastPeerSeq.get(p.id) ?? 0;
+        if (seq !== undefined && seq > 5 && seq < prevSeq) continue;
+        if (seq !== undefined) this.lastPeerSeq.set(p.id, seq);
+
         this.emit({
           type: 'peer_state',
           playerId: p.id,
           x: p.x,
           y: p.y,
+          vx: typeof p.vx === 'number' ? p.vx : undefined,
+          vy: typeof p.vy === 'number' ? p.vy : undefined,
+          seq,
           angle: p.angle,
           hp: p.hp,
           maxHp: p.maxHp,
           weapon: p.weapon || 'bone_cleaver',
+          charSkin: p.charSkin,
+          weaponSkin: p.weaponSkin,
           team: p.team,
           humanClass: p.humanClass || 'scout',
           level: p.level || 1,
@@ -376,6 +496,35 @@ class MultiplayerClient {
               y: Number(msg.y) || 0,
               angle: Number(msg.angle) || 0,
               weapon: String(msg.weapon || 'bone_cleaver'),
+            });
+          } else if (msg.type === 'quick_ping') {
+            this.emit({
+              type: 'peer_ping',
+              name: String(msg.name || 'Squad'),
+              team: (msg.team as Faction) || 'zombie',
+              x: Number(msg.x) || 0,
+              y: Number(msg.y) || 0,
+              text: String(msg.text || 'Swarm here!'),
+            });
+          } else if (msg.type === 'peer_sfx' && msg.sfxId) {
+            this.emit({
+              type: 'peer_sfx',
+              playerId: entry.fromId,
+              name: String(msg.name || 'Player'),
+              team: (msg.team as Faction) || 'zombie',
+              sfxId: msg.sfxId as MultiplayerSfxId,
+              isKill: Boolean(msg.isKill),
+            });
+          } else if (msg.type === 'kill_event') {
+            this.emit({
+              type: 'kill_feed',
+              item: {
+                id: Date.now(),
+                killerName: String(msg.killerName || 'Player'),
+                killerTeam: (msg.killerTeam as Faction) || 'zombie',
+                victimName: String(msg.victimName || 'Target'),
+                weaponName: String(msg.weaponName || 'Weapon'),
+              },
             });
           } else if (msg.type === 'pvp_hit' && msg.targetId === this.playerId) {
             this.emit({
@@ -406,6 +555,12 @@ class MultiplayerClient {
               humanScore: Number(msg.humanScore) || 0,
             });
           } else if (
+            msg.type === 'p2p_signal' &&
+            msg.signal &&
+            (!msg.targetId || msg.targetId === this.playerId)
+          ) {
+            void p2pTransport.handleSignal(entry.fromId, msg.signal as Record<string, unknown>);
+          } else if (
             msg.type === 'voice_signal' &&
             msg.signal &&
             (!msg.targetId || msg.targetId === this.playerId)
@@ -420,34 +575,84 @@ class MultiplayerClient {
       }
     } catch {
       // network hiccup; retry on next poll
+    } finally {
+      this.pollingInFlight = false;
     }
   }
 
   public send(payload: Record<string, unknown>): void {
     if (!this.room || !this.playerId) return;
-    if (p2pTransport.getOpenPeerCount() > 0) {
-      p2pTransport.broadcastDirect({ ...payload, playerId: this.playerId });
-      if (this.room.code === 'OFFLINE') return;
+
+    if (payload.type === 'player_state') {
+      this.myLatestState = {
+        name: this.myLatestState.name,
+        team: (payload.team as Faction) || this.myLatestState.team,
+        x: Number(payload.x) || this.myLatestState.x,
+        y: Number(payload.y) || this.myLatestState.y,
+      };
     }
+
+    const enrichedPayload =
+      payload.type === 'quick_ping'
+        ? {
+            ...payload,
+            name: this.myLatestState.name,
+            team: this.myLatestState.team,
+            x: this.myLatestState.x,
+            y: this.myLatestState.y,
+          }
+        : payload.type === 'peer_sfx'
+          ? {
+              ...payload,
+              name: this.myLatestState.name,
+              team: this.myLatestState.team,
+            }
+          : payload.type === 'kill_event'
+            ? {
+                ...payload,
+                killerName: this.myLatestState.name,
+                killerTeam: this.myLatestState.team,
+              }
+            : payload;
+
+    const p2pPeers = p2pTransport.getOpenPeerCount();
+    if (p2pPeers > 0) {
+      p2pTransport.broadcastDirect({ ...enrichedPayload, playerId: this.playerId });
+      if (this.room.code === 'OFFLINE') return;
+      // When all peers are directly linked over WebRTC DataChannel, avoid hammering Firebase with high-frequency player_state
+      if (
+        enrichedPayload.type === 'player_state' &&
+        p2pPeers >= Math.max(1, this.room.players.length - 1)
+      ) {
+        const now = Date.now();
+        if (now - this.lastStatePush < 900) return;
+      }
+    }
+
     const code = this.room.code;
     const now = Date.now();
 
-    if (payload.type === 'player_state') {
-      if (now - this.lastStatePush < 140) return;
+    if (enrichedPayload.type === 'player_state') {
+      if (now - this.lastStatePush < 85) return;
       this.lastStatePush = now;
       void fetch(`${FIREBASE_DB_URL}/rooms/${code}/players/${this.playerId}.json`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          x: payload.x,
-          y: payload.y,
-          angle: payload.angle,
-          hp: payload.hp,
-          maxHp: payload.maxHp,
-          weapon: payload.weapon,
-          kills: payload.kills,
-          level: payload.level,
-          alive: payload.alive,
+          x: enrichedPayload.x,
+          y: enrichedPayload.y,
+          vx: enrichedPayload.vx ?? 0,
+          vy: enrichedPayload.vy ?? 0,
+          seq: enrichedPayload.seq ?? 0,
+          angle: enrichedPayload.angle,
+          hp: enrichedPayload.hp,
+          maxHp: enrichedPayload.maxHp,
+          weapon: enrichedPayload.weapon,
+          charSkin: enrichedPayload.charSkin,
+          weaponSkin: enrichedPayload.weaponSkin,
+          kills: enrichedPayload.kills,
+          level: enrichedPayload.level,
+          alive: enrichedPayload.alive !== false,
           lastSeen: now,
         }),
       }).catch(() => {});
@@ -455,16 +660,19 @@ class MultiplayerClient {
     }
 
     if (
-      payload.type === 'player_attack' ||
-      payload.type === 'pvp_hit' ||
-      payload.type === 'pvp_kill' ||
-      payload.type === 'pvp_killed' ||
-      payload.type === 'team_death' ||
-      payload.type === 'voice_signal'
+      enrichedPayload.type === 'player_attack' ||
+      enrichedPayload.type === 'quick_ping' ||
+      enrichedPayload.type === 'peer_sfx' ||
+      enrichedPayload.type === 'kill_event' ||
+      enrichedPayload.type === 'pvp_hit' ||
+      enrichedPayload.type === 'pvp_kill' ||
+      enrichedPayload.type === 'pvp_killed' ||
+      enrichedPayload.type === 'team_death' ||
+      enrichedPayload.type === 'voice_signal'
     ) {
-      if (payload.type === 'team_death') {
-        const zScore = Number(payload.zombieScore) || 0;
-        const hScore = Number(payload.humanScore) || 0;
+      if (enrichedPayload.type === 'team_death') {
+        const zScore = Number(enrichedPayload.zombieScore) || 0;
+        const hScore = Number(enrichedPayload.humanScore) || 0;
         this.room.zombieScore = Math.max(this.room.zombieScore, zScore);
         this.room.humanScore = Math.max(this.room.humanScore, hScore);
         void fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
@@ -483,7 +691,7 @@ class MultiplayerClient {
         body: JSON.stringify({
           ts: now,
           fromId: this.playerId,
-          payload,
+          payload: enrichedPayload,
         }),
       }).catch(() => {});
     }
@@ -526,10 +734,12 @@ class MultiplayerClient {
   ): void {
     if (!this.playerId) this.connect();
     const pid = this.playerId!;
+    const cleanName = name.trim() || 'Survivor';
+    this.myLatestState = { name: cleanName, team, x: 400, y: 400 };
     const code = genId(4);
     const member: RoomMemberInfo = {
       id: pid,
-      name: name.trim() || 'Survivor',
+      name: cleanName,
       team,
       humanClass,
       x: 400,
@@ -626,9 +836,11 @@ class MultiplayerClient {
           this.emit({ type: 'error', message: `Room ${cleanCode} not found.` });
           return;
         }
+        const cleanName = name.trim() || 'Survivor';
+        this.myLatestState = { name: cleanName, team, x: 420, y: 420 };
         const member: RoomMemberInfo = {
           id: pid,
-          name: name.trim() || 'Survivor',
+          name: cleanName,
           team,
           humanClass,
           x: 420,
@@ -653,6 +865,7 @@ class MultiplayerClient {
         const updatedPlayers = { ...(doc.players || {}), [pid]: member };
         const roomState = this.toRoomState({ ...doc, players: updatedPlayers });
         this.room = roomState;
+        this.syncDataChannels(roomState);
         this.startPolling(cleanCode);
         this.emit({ type: 'joined_room', playerId: pid, room: roomState });
       })
@@ -714,6 +927,10 @@ class MultiplayerClient {
     const pid = this.playerId;
     this.stopPolling();
     this.room = null;
+    this.lastP2pPacketAt.clear();
+    this.lastPeerSeq.clear();
+    this.seenEventIds.clear();
+    p2pTransport.disconnectAll();
     if (code && code !== 'OFFLINE' && pid) {
       void fetch(`${FIREBASE_DB_URL}/rooms/${code}/players/${pid}.json`, {
         method: 'DELETE',

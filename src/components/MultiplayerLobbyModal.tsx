@@ -1,16 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HUMAN_CLASSES, MAP_LIST } from '../game/data';
-import { multiplayerClient, RoomStateInfo } from '../game/multiplayer';
+import { multiplayerClient, RoomMemberInfo, RoomStateInfo } from '../game/multiplayer';
 import { BleDeviceSummary, p2pTransport } from '../game/p2p';
+import { socialStore } from '../game/social';
 import { voiceChat } from '../game/voiceChat';
 import { Faction, HumanClassId, MapId } from '../game/types';
 import { MiniMapPreview } from './MiniMapPreview';
+import { IconMic, IconMicOff } from './TacticalIcons';
 
 interface MultiplayerLobbyModalProps {
   initialFaction: Faction;
   initialHumanClass: HumanClassId;
   initialMapId: MapId;
   initialNoBots: boolean;
+  autoJoinCode?: string | null;
   onFactionChange: (faction: Faction) => void;
   onHumanClassChange: (humanClass: HumanClassId) => void;
   onMapChange: (mapId: MapId) => void;
@@ -27,6 +30,8 @@ interface MultiplayerLobbyModalProps {
 const HUMAN_CLASS_LIST = Object.values(HUMAN_CLASSES);
 
 function getDefaultName(): string {
+  const accName = socialStore.getAccount().name;
+  if (accName) return accName;
   try {
     const saved = localStorage.getItem('dead_reign_nick');
     if (saved && saved.trim()) return saved.trim().slice(0, 16);
@@ -36,11 +41,145 @@ function getDefaultName(): string {
   return `Hunter${Math.floor(100 + Math.random() * 899)}`;
 }
 
+interface SquadPreviewCanvasProps {
+  players: RoomMemberInfo[];
+  myId: string | null;
+}
+
+const SquadPreviewCanvas: React.FC<SquadPreviewCanvasProps> = ({ players, myId }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const playersRef = useRef(players);
+  playersRef.current = players;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(260, Math.round(rect.width || 560));
+      const h = 112;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      return { w, h, dpr };
+    };
+
+    let dims = resize();
+    const ro = new ResizeObserver(() => {
+      dims = resize();
+    });
+    ro.observe(canvas);
+
+    let raf = 0;
+    const draw = (now: number) => {
+      const { w, h, dpr } = dims;
+      const t = now * 0.0022;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = '#070b09';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+      ctx.lineWidth = 1;
+      for (let gx = 24; gx < w; gx += 32) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, h);
+        ctx.stroke();
+      }
+
+      const list = playersRef.current.slice(0, 8);
+      const spacing = Math.min(110, Math.max(68, w / Math.max(1, list.length)));
+      const startX = w / 2 - ((list.length - 1) * spacing) / 2;
+
+      list.forEach((p, idx) => {
+        const cx = startX + idx * spacing;
+        const cy = 50 + Math.sin(t * 1.4 + idx * 1.1) * 2.5;
+        const isZombie = p.team === 'zombie';
+        const isMe = p.id === myId;
+        const accent = isZombie ? '#34d399' : '#38bdf8';
+        const fill = isZombie ? '#10b981' : '#0284c7';
+
+        if (isMe) {
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 16, 16, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.sin(t + idx) * 0.14);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-10, -14, 20, 28, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (isZombie) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(4, -3, 2, 0, Math.PI * 2);
+          ctx.arc(4, 3, 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(3, -5, 4, 10);
+        }
+        ctx.restore();
+
+        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isMe ? '#fde68a' : '#e2e8f0';
+        ctx.fillText(p.name.slice(0, 10), cx, 96);
+      });
+
+      ctx.restore();
+      raf = requestAnimationFrame(draw);
+    };
+
+    raf = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [myId]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="w-full h-[112px] rounded-xl border border-white/10 bg-[#070b09]"
+    />
+  );
+};
+
 export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   initialFaction,
   initialHumanClass,
   initialMapId,
   initialNoBots,
+  autoJoinCode,
   onFactionChange,
   onHumanClassChange,
   onMapChange,
@@ -50,6 +189,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
 }) => {
   const [nickname, setNickname] = useState<string>(getDefaultName);
   const [joinCode, setJoinCode] = useState<string>(() => {
+    if (autoJoinCode) return autoJoinCode.trim().toUpperCase().slice(0, 6);
     if (typeof window === 'undefined') return '';
     const roomParam = new URLSearchParams(window.location.search).get('room');
     return roomParam ? roomParam.trim().toUpperCase().slice(0, 6) : '';
@@ -61,7 +201,6 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [p2pCount, setP2pCount] = useState<number>(() => p2pTransport.getOpenPeerCount());
 
-  // Direct P2P / BLE Tools Drawer
   const [showP2PTools, setShowP2PTools] = useState<boolean>(false);
   const [directOfferOut, setDirectOfferOut] = useState<string>('');
   const [directCodeIn, setDirectCodeIn] = useState<string>('');
@@ -85,6 +224,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
         setErrorMsg(null);
         setMyId(ev.playerId);
         setRoom(ev.room);
+        void socialStore.syncPresence({ roomCode: ev.room.code });
       } else if (ev.type === 'room_update') {
         setRoom(ev.room);
       } else if (ev.type === 'p2p_peers_changed') {
@@ -97,6 +237,14 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (autoJoinCode && autoJoinCode.trim().length >= 3 && !room) {
+      const clean = autoJoinCode.trim().toUpperCase().slice(0, 6);
+      setJoinCode(clean);
+      multiplayerClient.joinRoom(clean, getDefaultName(), initialFaction, initialHumanClass);
+    }
+  }, [autoJoinCode, initialFaction, initialHumanClass, room]);
+
   const persistName = (name: string) => {
     const cleaned = name.trim().slice(0, 16) || 'Survivor';
     try {
@@ -104,6 +252,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
     } catch {
       // ignore
     }
+    void socialStore.updateProfile({ name: cleaned });
     return cleaned;
   };
 
@@ -181,6 +330,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
     voiceChat.stop();
     multiplayerClient.leaveRoom();
     setRoom(null);
+    void socialStore.syncPresence({ roomCode: null });
   };
 
   const handleCreateDirectOffer = async () => {
@@ -228,16 +378,16 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   const humanPlayers = room ? room.players.filter((p) => p.team === 'human') : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6">
-      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-xl bg-[#0c120f] border border-slate-700/80 text-slate-100 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6">
+      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-2xl bg-[#090e0b] border border-white/12 text-slate-100 shadow-2xl overflow-hidden">
         {/* Top Bar */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-800">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10">
           <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-slate-100">
-              P2P &amp; Free Multiplayer Arena
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-white">
+              Multiplayer &amp; P2P Arena
             </h2>
             <p className="text-xs text-slate-400 font-mono-num">
-              {connected ? 'Signaling Ready' : 'Connecting...'} · P2P Direct Links: {p2pCount}
+              {connected ? 'Signaling Ready' : 'Connecting...'} · Direct P2P Links: {p2pCount}
             </p>
           </div>
           <button
@@ -246,7 +396,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
               if (room) handleLeaveRoom();
               onClose();
             }}
-            className="min-h-[44px] px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[42px] px-4 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/15 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
           >
             Back
           </button>
@@ -254,7 +404,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           {errorMsg && (
-            <div className="rounded-lg bg-rose-950/70 border border-rose-500/50 px-3.5 py-2.5 text-xs text-rose-200 font-medium">
+            <div className="rounded-xl bg-rose-950/70 border border-rose-500/45 px-4 py-2.5 text-xs text-rose-200 font-medium">
               {errorMsg}
             </div>
           )}
@@ -272,37 +422,37 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="Player Name"
-                    className="min-h-[40px] w-40 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-emerald-400"
+                    className="min-h-[40px] w-40 px-3 rounded-lg bg-[#101714] border border-white/15 text-xs text-slate-100 focus:outline-none focus:border-emerald-400"
                   />
                 </div>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => handleSwitchTeam('zombie')}
-                className={`min-h-[54px] p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                className={`min-h-[54px] p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   initialFaction === 'zombie'
-                    ? 'bg-emerald-950/75 border-emerald-400 text-emerald-100'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-emerald-950/65 border-emerald-400/75 text-emerald-100'
+                    : 'bg-[#101714] border-white/10 text-slate-300 hover:border-white/25'
                 }`}
               >
                 <div className="font-display text-xl font-bold tracking-wide">Team Zombie</div>
-                <div className="text-[11px] text-slate-400">Cleaver, Guns &amp; Mutations</div>
+                <div className="text-xs text-slate-400">Cleaver, Guns &amp; Mutations</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSwitchTeam('human')}
-                className={`min-h-[54px] p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                className={`min-h-[54px] p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   initialFaction === 'human'
-                    ? 'bg-sky-950/75 border-sky-400 text-sky-100'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-sky-950/65 border-sky-400/75 text-sky-100'
+                    : 'bg-[#101714] border-white/10 text-slate-300 hover:border-white/25'
                 }`}
               >
                 <div className="font-display text-xl font-bold tracking-wide">Team Human</div>
-                <div className="text-[11px] text-slate-400">6 Classes &amp; Firearms</div>
+                <div className="text-xs text-slate-400">6 Classes &amp; Firearms</div>
               </button>
             </div>
 
@@ -313,14 +463,14 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                     key={cls.id}
                     type="button"
                     onClick={() => handleSwitchHumanClass(cls.id)}
-                    className={`min-h-[46px] px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                    className={`min-h-[46px] px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
                       initialHumanClass === cls.id
                         ? 'bg-sky-900/50 border-sky-400 text-white'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
+                        : 'bg-[#101714] border-white/10 text-slate-300 hover:border-white/25'
                     }`}
                   >
-                    <div className="text-xs font-bold truncate">{cls.name}</div>
-                    <div className="text-[10px] text-slate-400 truncate font-mono-num">
+                    <div className="text-xs font-semibold truncate">{cls.name}</div>
+                    <div className="text-[11px] text-slate-400 truncate font-mono-num">
                       {cls.maxHp} HP
                     </div>
                   </button>
@@ -330,22 +480,22 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
           </div>
 
           {/* Match Rules: Mode + Map */}
-          <div className="space-y-3 pt-2 border-t border-slate-800/80">
+          <div className="space-y-3 pt-4 border-t border-white/8">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-300">
                 Match Mode &amp; Map {room && !isHost ? '(Host Controlled)' : ''}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 disabled={Boolean(room && !isHost)}
                 onClick={() => handleSelectMode(false)}
-                className={`min-h-[50px] px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                className={`min-h-[52px] px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   !activeNoBots
-                    ? 'bg-emerald-950/70 border-emerald-400 text-emerald-100'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-emerald-950/60 border-emerald-400/75 text-emerald-100'
+                    : 'bg-[#101714] border-white/10 text-slate-300 hover:border-white/25'
                 } ${room && !isHost ? 'opacity-65 cursor-not-allowed' : ''}`}
               >
                 <div className="text-xs font-bold tracking-wide">Co-op Horde + Bosses</div>
@@ -358,10 +508,10 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                 type="button"
                 disabled={Boolean(room && !isHost)}
                 onClick={() => handleSelectMode(true)}
-                className={`min-h-[50px] px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                className={`min-h-[52px] px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   activeNoBots
-                    ? 'bg-rose-950/75 border-rose-400 text-rose-100'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-rose-950/65 border-rose-400/75 text-rose-100'
+                    : 'bg-[#101714] border-white/10 text-slate-300 hover:border-white/25'
                 } ${room && !isHost ? 'opacity-65 cursor-not-allowed' : ''}`}
               >
                 <div className="text-xs font-bold tracking-wide">Pure PvP · 20 Deaths</div>
@@ -391,7 +541,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
           </div>
 
           {!room ? (
-            <div className="space-y-4 pt-2 border-t border-slate-800/80">
+            <div className="space-y-4 pt-4 border-t border-white/8">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -403,7 +553,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                 <button
                   type="button"
                   onClick={handleCreateRoom}
-                  className="min-h-[48px] px-5 py-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-display font-bold text-xl tracking-wide transition-colors cursor-pointer"
+                  className="min-h-[48px] px-5 py-3 rounded-lg bg-[#101714] hover:bg-[#17211d] border border-white/15 text-slate-100 font-display font-bold text-xl tracking-wide transition-colors cursor-pointer"
                 >
                   Create P2P Room
                 </button>
@@ -416,45 +566,44 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                   placeholder="Enter Room Code (e.g. X7K2)"
-                  className="flex-1 min-h-[44px] px-3.5 rounded-lg bg-slate-950 border border-slate-700 font-mono-num text-sm uppercase tracking-widest text-slate-100 focus:outline-none focus:border-emerald-400"
+                  className="flex-1 min-h-[44px] px-3.5 rounded-lg bg-[#101714] border border-white/15 font-mono-num text-sm uppercase tracking-widest text-slate-100 focus:outline-none focus:border-emerald-400"
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#120d04] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#120d04] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Join Code
                 </button>
               </form>
 
               {/* Serverless Direct P2P + Web Bluetooth (BLE) Section */}
-              <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 space-y-3">
+              <div className="pt-4 border-t border-white/8 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-sky-300">
                       Direct Serverless P2P &amp; Bluetooth (BLE)
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       Pair WebRTC peer-to-peer directly or link a BLE gamepad / nearby device.
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowP2PTools((prev) => !prev)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200 cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#101714] hover:bg-[#17211d] border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer whitespace-nowrap"
                   >
                     {showP2PTools ? 'Hide Tools' : 'Open P2P / BLE'}
                   </button>
                 </div>
 
                 {showP2PTools && (
-                  <div className="space-y-3 pt-2 border-t border-slate-800">
-                    {/* Web Bluetooth BLE */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/75 rounded-lg p-2.5 border border-slate-800">
+                  <div className="space-y-3 pt-2 border-t border-white/8">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[#101714] rounded-xl p-3 border border-white/10">
                       <div className="text-xs">
                         <div className="font-semibold text-slate-200">
                           Bluetooth (BLE) Device Link
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-xs text-slate-400">
                           {bleInfo.connected
                             ? `Paired: ${bleInfo.deviceName}${bleInfo.batteryLevel !== null ? ` · Battery ${bleInfo.batteryLevel}%` : ''}`
                             : bleInfo.error ||
@@ -466,40 +615,39 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                       <button
                         type="button"
                         onClick={handleBleScan}
-                        className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#041019] text-xs font-bold cursor-pointer"
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-[#041019] text-xs font-bold cursor-pointer"
                       >
                         Scan BLE Device
                       </button>
                     </div>
 
-                    {/* Direct WebRTC Offer/Answer */}
                     <div className="space-y-2">
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={handleCreateDirectOffer}
-                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-950 border border-emerald-500/50 text-emerald-200 text-xs font-semibold cursor-pointer"
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-950/70 border border-emerald-400/50 text-emerald-200 text-xs font-semibold cursor-pointer"
                         >
                           1. Create P2P Offer
                         </button>
                         <button
                           type="button"
                           onClick={handleAcceptDirectOffer}
-                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-amber-950 border border-amber-500/50 text-amber-200 text-xs font-semibold cursor-pointer"
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-amber-950/70 border border-amber-400/50 text-amber-200 text-xs font-semibold cursor-pointer"
                         >
                           2. Accept Offer &rarr; Answer
                         </button>
                         <button
                           type="button"
                           onClick={handleFinalizeDirectAnswer}
-                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-sky-950 border border-sky-500/50 text-sky-200 text-xs font-semibold cursor-pointer"
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-sky-950/70 border border-sky-400/50 text-sky-200 text-xs font-semibold cursor-pointer"
                         >
                           3. Connect Answer
                         </button>
                       </div>
 
                       {directStatus && (
-                        <div className="text-[11px] text-emerald-300 font-medium">
+                        <div className="text-xs text-emerald-300 font-medium">
                           {directStatus}
                         </div>
                       )}
@@ -510,12 +658,12 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                             type="text"
                             readOnly
                             value={directOfferOut}
-                            className="flex-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono-num text-[10px] text-slate-300"
+                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#101714] border border-white/15 font-mono-num text-xs text-slate-300"
                           />
                           <button
                             type="button"
                             onClick={() => navigator.clipboard?.writeText(directOfferOut)}
-                            className="px-3 py-1.5 rounded bg-slate-800 border border-slate-600 text-xs text-slate-200 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-white/[0.06] border border-white/15 text-xs text-slate-200 cursor-pointer"
                           >
                             Copy
                           </button>
@@ -527,12 +675,12 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                         value={directCodeIn}
                         onChange={(e) => setDirectCodeIn(e.target.value)}
                         placeholder="Paste peer Offer or Answer code here..."
-                        className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 font-mono-num text-xs text-slate-200"
+                        className="w-full px-3 py-2 rounded-lg bg-[#101714] border border-white/15 font-mono-num text-xs text-slate-200"
                       />
 
                       {p2pCount > 0 && (
                         <div className="space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/80 border border-slate-700 px-3 py-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#101714] border border-white/10 px-3 py-2.5">
                             <div className="text-xs">
                               <span className="font-semibold text-emerald-300">Free Voice Chat</span>
                               <span className="text-slate-400 ml-2 font-mono-num">
@@ -551,23 +699,29 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                                   type="button"
                                   disabled={!voice.supported || voice.connecting}
                                   onClick={() => void voiceChat.start()}
-                                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04120b] text-xs font-bold cursor-pointer"
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04120b] text-xs font-bold cursor-pointer flex items-center gap-1.5"
                                 >
-                                  {voice.connecting ? 'Connecting...' : '🎙️ Join Voice'}
+                                  <IconMic className="w-3.5 h-3.5" />
+                                  <span>{voice.connecting ? 'Connecting...' : 'Join Voice'}</span>
                                 </button>
                               ) : (
                                 <>
                                   <button
                                     type="button"
                                     onClick={() => voiceChat.toggleMute()}
-                                    className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-100 cursor-pointer"
+                                    className="px-3 py-1.5 rounded-lg bg-white/[0.06] border border-white/15 text-xs font-semibold text-slate-100 cursor-pointer flex items-center gap-1.5"
                                   >
-                                    {voice.muted ? '🔇 Unmute' : '🎙️ Mute'}
+                                    {voice.muted ? (
+                                      <IconMicOff className="w-3.5 h-3.5 text-rose-300" />
+                                    ) : (
+                                      <IconMic className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{voice.muted ? 'Unmute' : 'Mute'}</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => voiceChat.stop()}
-                                    className="px-3 py-1.5 rounded-lg bg-rose-950 border border-rose-500/50 text-xs font-semibold text-rose-200 cursor-pointer"
+                                    className="px-3 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/45 text-xs font-semibold text-rose-200 cursor-pointer"
                                   >
                                     Leave
                                   </button>
@@ -576,7 +730,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                             </div>
                           </div>
                           {voice.error && (
-                            <div className="text-[11px] text-rose-300 font-medium">{voice.error}</div>
+                            <div className="text-xs text-rose-300 font-medium">{voice.error}</div>
                           )}
                           <button
                             type="button"
@@ -588,7 +742,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                                 noBots: initialNoBots,
                               })
                             }
-                            className="w-full min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] font-display font-bold text-xl tracking-wide cursor-pointer"
+                            className="w-full min-h-[46px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05140d] font-display font-bold text-xl tracking-wide cursor-pointer"
                           >
                             Start Direct P2P Match ({p2pCount} Peer Connected)
                           </button>
@@ -600,11 +754,11 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-4 pt-2 border-t border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-950/90 border border-slate-800 px-4 py-3">
+            <div className="space-y-4 pt-4 border-t border-white/8">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#101714] border border-white/10 px-4 py-3">
                 <div>
-                  <div className="text-[11px] text-slate-400 uppercase tracking-wider">
-                    Room Code · {activeNoBots ? 'No-Bot PvP' : 'Co-op + PvP'}
+                  <div className="text-xs text-slate-400 font-mono-num">
+                    Room Code · {activeNoBots ? 'Pure PvP (20 Deaths)' : 'Co-op Horde'}
                   </div>
                   <div className="font-mono-num text-3xl font-bold tracking-[0.2em] text-emerald-300">
                     {room.code}
@@ -614,47 +768,56 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyInviteLink}
-                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/55 text-xs font-semibold text-emerald-200 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-xs font-semibold text-emerald-200 cursor-pointer"
                   >
                     {copiedLink ? 'Link Copied!' : 'Copy Invite Link'}
                   </button>
                   <button
                     type="button"
                     onClick={() => navigator.clipboard?.writeText(room.code)}
-                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium text-slate-200 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-medium text-slate-200 cursor-pointer"
                   >
                     Copy Code
                   </button>
                   <button
                     type="button"
                     onClick={handleLeaveRoom}
-                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-xs font-medium text-rose-200 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-xs font-medium text-rose-200 cursor-pointer"
                   >
                     Leave
                   </button>
                 </div>
               </div>
 
+              {/* HiDPI Live Squad Preview */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span className="font-semibold text-slate-300">Squad Preview</span>
+                  <span className="font-mono-num">{room.players.length}/8 Players</span>
+                </div>
+                <SquadPreviewCanvas players={room.players} myId={myId} />
+              </div>
+
               {/* Roster Split */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#0e1913] border border-emerald-500/30 p-3">
+                <div className="rounded-xl bg-[#0e1913] border border-emerald-500/25 p-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-emerald-300 mb-2">
                     <span>Team Zombie</span>
                     <span className="font-mono-num">{zombiePlayers.length}</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     {zombiePlayers.length === 0 ? (
                       <div className="text-xs text-slate-500 py-2">No zombies in lobby</div>
                     ) : (
                       zombiePlayers.map((p) => (
                         <div
                           key={p.id}
-                          className="flex items-center justify-between rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between py-1.5 border-t border-white/6 text-xs"
                         >
                           <span className="font-semibold text-slate-100 truncate">
                             {p.name} {p.id === myId ? '(You)' : ''}
                           </span>
-                          <span className="text-[10px] font-mono-num text-emerald-300">
+                          <span className="text-[11px] font-mono-num text-emerald-300">
                             {p.id === room.hostId ? 'HOST' : 'READY'}
                           </span>
                         </div>
@@ -663,24 +826,24 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#0e161d] border border-sky-500/30 p-3">
+                <div className="rounded-xl bg-[#0e161d] border border-sky-500/25 p-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-sky-300 mb-2">
                     <span>Team Human</span>
                     <span className="font-mono-num">{humanPlayers.length}</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     {humanPlayers.length === 0 ? (
                       <div className="text-xs text-slate-500 py-2">No humans in lobby</div>
                     ) : (
                       humanPlayers.map((p) => (
                         <div
                           key={p.id}
-                          className="flex items-center justify-between rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between py-1.5 border-t border-white/6 text-xs"
                         >
                           <span className="font-semibold text-slate-100 truncate">
                             {p.name} {p.id === myId ? '(You)' : ''}
                           </span>
-                          <span className="text-[10px] font-mono-num text-sky-300">
+                          <span className="text-[11px] font-mono-num text-sky-300">
                             {p.id === room.hostId ? 'HOST' : p.humanClass.toUpperCase()}
                           </span>
                         </div>
@@ -691,33 +854,35 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
               </div>
 
               {/* Free WebRTC P2P Voice Chat Bar */}
-              <div className="rounded-xl bg-slate-950/90 border border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl bg-[#101714] border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-emerald-300 flex items-center gap-2">
-                    <span>🎙️ Free P2P Voice Chat</span>
+                    <IconMic className="w-3.5 h-3.5" />
+                    <span>Free P2P Voice Chat</span>
                     {voice.active && (
                       <span
-                        className={`text-[10px] font-mono-num px-1.5 py-0.5 rounded border ${
+                        className={`text-[11px] font-mono-num ${
                           voice.muted
-                            ? 'bg-rose-950/80 border-rose-500/40 text-rose-200'
+                            ? 'text-rose-300'
                             : voice.localSpeaking
-                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                              ? 'text-emerald-200'
+                              : 'text-slate-300'
                         }`}
                       >
+                        ·{' '}
                         {voice.muted
-                          ? 'MIC MUTED'
+                          ? 'Muted'
                           : voice.localSpeaking
-                            ? 'SPEAKING'
-                            : `LIVE · ${voice.connectedPeers} PEER${voice.connectedPeers === 1 ? '' : 'S'}`}
+                            ? 'Speaking'
+                            : `Live (${voice.connectedPeers} peer${voice.connectedPeers === 1 ? '' : 's'})`}
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-xs text-slate-400">
                     {voice.error
                       ? voice.error
                       : voice.supported
-                        ? 'Talk free peer-to-peer with room players using your mic.'
+                        ? 'Talk peer-to-peer with room players using your mic.'
                         : 'Microphone voice chat unavailable on this browser.'}
                   </div>
                 </div>
@@ -739,8 +904,8 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                           onClick={() => voiceChat.toggleMute()}
                           className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                             voice.muted
-                              ? 'bg-rose-950/80 border-rose-500/60 text-rose-200'
-                              : 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+                              ? 'bg-rose-950/80 border-rose-400/55 text-rose-200'
+                              : 'bg-white/[0.06] border-white/15 text-slate-100 hover:bg-white/[0.12]'
                           }`}
                         >
                           {voice.muted ? 'Unmute Mic' : 'Mute Mic'}
@@ -768,7 +933,7 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
                     Start Match ({room.players.length} Players)
                   </button>
                 ) : (
-                  <div className="w-full text-center py-2.5 rounded-lg bg-slate-900/90 border border-slate-700 text-xs font-medium text-amber-300">
+                  <div className="w-full text-center py-2.5 rounded-lg bg-[#101714] border border-white/10 text-xs font-medium text-amber-300">
                     Waiting for room host to launch the match...
                   </div>
                 )}

@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import {
+  MULTIPLAYER_SOUNDBOARD_CLIPS,
+  type MultiplayerSfxId,
+  soundEngine,
+} from '../game/audio';
 import { WEAPONS } from '../game/data';
 import { HUDStateSnapshot, WeaponId } from '../game/types';
 import { voiceChat } from '../game/voiceChat';
+import {
+  IconChat,
+  IconCoin,
+  IconMic,
+  IconMicOff,
+  IconPause,
+  IconSwap,
+  IconVolume,
+} from './TacticalIcons';
 
 interface GameHUDProps {
   hud: HUDStateSnapshot;
@@ -12,9 +26,11 @@ interface GameHUDProps {
   onToggleTouchControls: () => void;
   onPause: () => void;
   onOpenShop: () => void;
+  onOpenSocial: () => void;
   onOpenMutationTree: () => void;
   onOpenAchievements: () => void;
   onQuickPing: (text?: string) => void;
+  onPlayMultiplayerSfx: (sfxId: MultiplayerSfxId) => void;
   onSelectWeapon: (id: WeaponId) => void;
 }
 
@@ -35,14 +51,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleTouchControls,
   onPause,
   onOpenShop,
+  onOpenSocial,
   onOpenMutationTree,
   onOpenAchievements,
   onQuickPing,
+  onPlayMultiplayerSfx,
   onSelectWeapon,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const [weaponPickerOpen, setWeaponPickerOpen] = useState(false);
+  const [customChatText, setCustomChatText] = useState('');
+  const [sfxCooldown, setSfxCooldown] = useState<MultiplayerSfxId | null>(null);
+  const [musicMuted, setMusicMuted] = useState(() => soundEngine.isMusicMuted());
+  const [musicVolume, setMusicVolume] = useState(() => soundEngine.getMusicVolume());
   const [voice, setVoice] = useState(() => voiceChat.getSnapshot());
 
   useEffect(() => voiceChat.subscribe(() => setVoice(voiceChat.getSnapshot())), []);
@@ -66,73 +88,73 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-40 flex flex-col justify-between p-1.5 sm:p-2.5">
+    <div className="pointer-events-none absolute inset-0 z-40 flex flex-col justify-between p-2 sm:p-3">
       {/* Top Perimeter */}
       <div className="flex items-start justify-between gap-2">
-        {/* Top-Left: Crisp Tactical Vitals + Mutation/Class */}
-        <div className="flex flex-col gap-1 w-[148px] sm:w-[176px]">
-          <div className="bg-[#090d0b]/90 border border-white/12 rounded-lg px-2.5 py-1.5 shadow-md">
-            <div className="flex items-center justify-between text-[10px] leading-tight mb-1">
-              <span
-                className={`font-bold tracking-wider ${
-                  isZombie ? 'text-emerald-400' : 'text-sky-400'
+        {/* Top-Left: Unified Vitals + Class/Mutation Strip + Multiplayer Kill Feed */}
+        <div className="flex flex-col gap-1.5 w-[164px] sm:w-[196px]">
+          <div className="bg-[#080c0a]/82 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-lg">
+            <div className="px-2.5 pt-2 pb-1.5">
+              <div className="flex items-center justify-between text-[11px] leading-none mb-1.5">
+                <span
+                  className={`font-bold tracking-wider ${
+                    isZombie ? 'text-emerald-400' : 'text-sky-400'
+                  }`}
+                >
+                  HP
+                </span>
+                <span className="font-mono-num text-slate-100 font-semibold">
+                  {hud.hp}/{hud.maxHp}
+                </span>
+              </div>
+              <div className="h-2 w-full bg-black/60 rounded-sm overflow-hidden">
+                <div
+                  className={`h-full transition-[width] duration-150 ${
+                    isZombie ? 'bg-emerald-400' : 'bg-sky-400'
+                  }`}
+                  style={{ width: `${hpPct}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] leading-none mt-2 mb-1 text-slate-400 font-mono-num">
+                <span className="font-semibold text-slate-200">Lv {hud.level}</span>
+                <span>
+                  {hud.xp}/{hud.xpToNext} XP
+                </span>
+              </div>
+              <div className="h-1 w-full bg-black/60 rounded-sm overflow-hidden">
+                <div
+                  className="h-full bg-amber-400 transition-[width] duration-150"
+                  style={{ width: `${xpPct}%` }}
+                />
+              </div>
+            </div>
+
+            {isZombie ? (
+              <button
+                type="button"
+                onClick={onOpenMutationTree}
+                className={`pointer-events-auto w-full px-2.5 py-1.5 border-t border-white/10 text-left flex items-center justify-between gap-1 text-[11px] transition-colors cursor-pointer ${
+                  hud.mutationPoints > 0
+                    ? 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                    : 'bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
                 }`}
               >
-                HP
-              </span>
-              <span className="font-mono-num text-slate-100 font-bold">
-                {hud.hp}/{hud.maxHp}
-              </span>
-            </div>
-            <div className="h-2 w-full bg-slate-950 rounded-sm overflow-hidden border border-white/10">
-              <div
-                className={`h-full transition-[width] duration-150 ${
-                  isZombie
-                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-400'
-                    : 'bg-gradient-to-r from-sky-600 to-sky-400'
-                }`}
-                style={{ width: `${hpPct}%` }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-[9px] leading-tight mt-1.5 mb-0.5 text-slate-400">
-              <span className="font-bold text-slate-200">LV.{hud.level}</span>
-              <span className="font-mono-num">
-                {hud.xp}/{hud.xpToNext}
-              </span>
-            </div>
-            <div className="h-1 w-full bg-slate-950 rounded-sm overflow-hidden">
-              <div
-                className="h-full bg-amber-400 transition-[width] duration-150"
-                style={{ width: `${xpPct}%` }}
-              />
-            </div>
+                <span className="font-semibold truncate">Mutations</span>
+                <span className="font-mono-num font-bold whitespace-nowrap">
+                  {hud.mutationPoints > 0 ? `+${hud.mutationPoints} PT` : 'Open'}
+                </span>
+              </button>
+            ) : (
+              <div className="px-2.5 py-1.5 border-t border-white/10 bg-white/[0.03] flex items-center justify-between text-[11px] text-sky-200 font-mono-num">
+                <span className="font-semibold capitalize truncate">{hud.humanClass}</span>
+                <span>+{Math.round((hud.level - 1) * 9)}%</span>
+              </div>
+            )}
           </div>
 
-          {isZombie ? (
-            <button
-              type="button"
-              onClick={onOpenMutationTree}
-              className={`pointer-events-auto px-2.5 py-1 rounded-lg border text-left flex items-center justify-between gap-1 text-[10px] transition-colors cursor-pointer ${
-                hud.mutationPoints > 0
-                  ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                  : 'bg-[#090d0b]/85 border-white/12 text-slate-300 hover:border-white/25'
-              }`}
-            >
-              <span className="font-semibold truncate">Mutations</span>
-              <span className="font-mono-num font-bold whitespace-nowrap">
-                {hud.mutationPoints > 0 ? `+${hud.mutationPoints} PT` : 'Tree'}
-              </span>
-            </button>
-          ) : (
-            <div className="bg-[#090d0b]/85 border border-sky-500/35 rounded-lg px-2.5 py-1 flex items-center justify-between text-[10px] text-sky-200 font-mono-num">
-              <span className="font-bold uppercase truncate">{hud.humanClass}</span>
-              <span>+{Math.round((hud.level - 1) * 9)}%</span>
-            </div>
-          )}
-
           {hud.isMultiplayer && hud.killFeed.length > 0 && (
-            <div className="bg-[#090d0b]/82 border border-white/10 rounded-lg px-2 py-1 space-y-0.5 text-[9px] text-slate-300">
+            <div className="bg-[#080c0a]/75 backdrop-blur-sm border border-white/8 rounded-lg px-2.5 py-1.5 space-y-0.5 text-[10px] text-slate-300">
               {hud.killFeed.slice(0, 3).map((item) => (
                 <div key={item.id} className="truncate font-mono-num">
                   <span
@@ -152,21 +174,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Top-Center: Compact Single-Line Wave + Streak */}
+        {/* Top-Center: Clean Match Status Strip */}
         <div className="flex flex-col items-center gap-1">
-          <div className="bg-[#090d0b]/90 border border-white/12 rounded-lg px-3 py-1 flex items-center gap-2 text-[10px] sm:text-xs whitespace-nowrap shadow-md">
-            <span className="font-display font-bold tracking-wide text-slate-100">
-              {hud.noBots ? 'PvP' : `W${hud.wave}`}
+          <div className="bg-[#080c0a]/82 backdrop-blur-md border border-white/10 rounded-xl px-3.5 py-1.5 flex items-center gap-2.5 text-xs whitespace-nowrap shadow-lg">
+            <span className="font-display font-bold tracking-wide text-slate-100 text-sm">
+              {hud.noBots ? 'PvP' : `Wave ${hud.wave}`}
             </span>
             <span className="text-slate-600">·</span>
             {hud.isMultiplayer ? (
               <>
                 <span className="font-mono-num text-emerald-300 font-semibold">
-                  {hud.noBots ? `${hud.zombieTeamScore}/20Z` : `${hud.zombieTeamScore}Z`}
+                  {hud.noBots ? `${hud.zombieTeamScore}/20 Z` : `${hud.zombieTeamScore} Z`}
                 </span>
-                <span className="text-slate-500">v</span>
+                <span className="text-slate-500">vs</span>
                 <span className="font-mono-num text-sky-300 font-semibold">
-                  {hud.noBots ? `${hud.humanTeamScore}/20H` : `${hud.humanTeamScore}H`}
+                  {hud.noBots ? `${hud.humanTeamScore}/20 H` : `${hud.humanTeamScore} H`}
                 </span>
               </>
             ) : (
@@ -177,30 +199,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                 >
                   {1 + hud.alliesCount}
-                  {isZombie ? 'Z' : 'T'}
+                  {isZombie ? ' Z' : ' T'}
                 </span>
-                <span className="text-slate-500">/</span>
+                <span className="text-slate-600">/</span>
                 <span className="font-mono-num text-rose-300 font-semibold">
                   {hud.enemiesRemaining}
-                  {isZombie ? 'H' : 'U'}
+                  {isZombie ? ' H' : ' U'}
                 </span>
                 <span className="text-slate-600">·</span>
-                <span className="font-mono-num text-slate-200 font-semibold">{hud.kills}K</span>
+                <span className="font-mono-num text-slate-200 font-semibold">{hud.kills} K</span>
               </>
             )}
           </div>
 
           {hud.comboCount >= 2 && (
-            <div className="bg-[#090d0b]/92 border border-amber-400/55 rounded-lg px-2.5 py-0.5 min-w-[124px]">
+            <div className="bg-[#080c0a]/85 backdrop-blur-md border border-amber-400/40 rounded-lg px-2.5 py-1 min-w-[132px]">
               <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num">
-                <span className="font-bold text-amber-300">{hud.comboCount}x</span>
-                <span className="font-bold text-emerald-300">
+                <span className="font-bold text-amber-300">{hud.comboCount}x Streak</span>
+                <span className="font-semibold text-emerald-300">
                   {hud.comboMultiplier.toFixed(1)}x XP
                 </span>
               </div>
-              <div className="h-0.5 w-full bg-slate-900 rounded-sm overflow-hidden mt-0.5">
+              <div className="h-0.5 w-full bg-slate-900 rounded-sm overflow-hidden mt-1">
                 <div
-                  className="h-full bg-gradient-to-r from-orange-500 to-amber-300"
+                  className="h-full bg-amber-400"
                   style={{ width: `${comboPct}%` }}
                 />
               </div>
@@ -208,19 +230,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
 
           {hud.waveEvent && (
-            <div className="bg-[#090d0b]/92 border border-amber-400/50 rounded-lg px-2.5 py-0.5 text-[10px] font-semibold text-amber-200 tracking-wide whitespace-nowrap shadow">
+            <div className="bg-[#080c0a]/85 backdrop-blur-md border border-amber-400/35 rounded-lg px-3 py-0.5 text-[11px] font-medium text-amber-200 whitespace-nowrap">
               {hud.waveEvent}
             </div>
           )}
 
           {hud.frenzyTimer > 0 && (
-            <div className="text-[10px] font-semibold text-orange-300 bg-[#090d0b]/90 border border-orange-500/45 rounded px-2 py-0.5 font-mono-num">
+            <div className="text-[11px] font-semibold text-orange-300 bg-[#080c0a]/85 backdrop-blur-md border border-orange-400/40 rounded-lg px-2.5 py-0.5 font-mono-num">
               Feast {hud.frenzyTimer.toFixed(1)}s
             </div>
           )}
         </div>
 
-        {/* Top-Right: Voice + Emotes + Shop + Merged Pause / Menu Controls */}
+        {/* Top-Right: Tactical Action Bar */}
         <div className="relative flex flex-col items-end">
           <div className="flex items-center gap-1.5">
             {hud.isMultiplayer && (
@@ -230,15 +252,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   setEmoteOpen((v) => !v);
                   setMenuOpen(false);
                 }}
-                title="Squad Emote Ping"
-                className={`pointer-events-auto h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-md transition-colors ${
+                title="Multiplayer Chat & Sound Effects"
+                className={`pointer-events-auto h-10 px-2.5 rounded-xl border backdrop-blur-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors ${
                   emoteOpen
-                    ? 'bg-amber-950/90 border-amber-400 text-amber-200'
-                    : 'bg-[#090d0b]/90 border-white/15 text-slate-200 hover:border-amber-400/60'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : 'bg-[#080c0a]/82 border-white/12 text-slate-200 hover:border-white/30'
                 }`}
               >
-                <span>💬</span>
-                <span className="hidden sm:inline">Ping</span>
+                <IconChat className="w-4 h-4 text-amber-300" />
+                <span>Chat</span>
               </button>
             )}
 
@@ -259,17 +281,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       : 'Mute Voice Chat'
                     : 'Join Free P2P Voice Chat'
                 }
-                className={`pointer-events-auto h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-md font-mono-num transition-colors ${
+                className={`pointer-events-auto h-10 px-2.5 rounded-xl border backdrop-blur-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-md font-mono-num transition-colors ${
                   voice.active
                     ? voice.muted
-                      ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+                      ? 'bg-rose-950/85 border-rose-400/60 text-rose-200'
                       : voice.localSpeaking
-                        ? 'bg-emerald-900/95 border-emerald-300 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                        : 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
-                    : 'bg-[#090d0b]/90 border-white/15 text-slate-200 hover:border-emerald-400/60'
+                        ? 'bg-emerald-900/90 border-emerald-300 text-emerald-100'
+                        : 'bg-emerald-950/85 border-emerald-400/60 text-emerald-200'
+                    : 'bg-[#080c0a]/82 border-white/12 text-slate-200 hover:border-white/30'
                 }`}
               >
-                <span>{voice.active && voice.muted ? '🔇' : '🎙️'}</span>
+                {voice.active && voice.muted ? (
+                  <IconMicOff className="w-4 h-4 text-rose-300" />
+                ) : (
+                  <IconMic className="w-4 h-4" />
+                )}
                 <span className="hidden sm:inline">
                   {voice.connecting
                     ? '...'
@@ -277,8 +303,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       ? voice.muted
                         ? 'Muted'
                         : voice.connectedPeers > 0
-                          ? `Live (${voice.connectedPeers})`
-                          : 'Live'
+                          ? `Voice (${voice.connectedPeers})`
+                          : 'Voice'
                       : 'Voice'}
                 </span>
               </button>
@@ -287,11 +313,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               type="button"
               onClick={onOpenShop}
-              className="pointer-events-auto h-9 px-2.5 rounded-lg border border-amber-400/55 bg-[#090d0b]/90 text-xs font-bold text-amber-300 hover:border-amber-300 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-md font-mono-num"
+              className="pointer-events-auto h-10 px-3 rounded-xl border border-amber-400/45 bg-[#080c0a]/82 backdrop-blur-md text-xs font-semibold text-amber-200 hover:border-amber-300 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-md font-mono-num transition-colors"
             >
-              <span>🪙</span>
+              <IconCoin className="w-4 h-4 text-amber-300" />
               <span>{coins}</span>
-              <span className="hidden sm:inline text-amber-100/90">Shop</span>
+              <span className="hidden sm:inline text-slate-200 font-sans">Armory</span>
             </button>
 
             <button
@@ -301,55 +327,173 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 setEmoteOpen(false);
               }}
               aria-label="Menu"
-              className="pointer-events-auto h-9 w-9 rounded-lg bg-[#090d0b]/90 border border-white/15 text-base flex items-center justify-center text-slate-100 hover:border-white/35 cursor-pointer shadow-md"
+              className="pointer-events-auto h-10 w-10 rounded-xl bg-[#080c0a]/82 backdrop-blur-md border border-white/12 flex items-center justify-center text-slate-100 hover:border-white/30 cursor-pointer shadow-md transition-colors"
             >
-              ⏸
+              <IconPause className="w-4 h-4" />
             </button>
           </div>
 
           {emoteOpen && hud.isMultiplayer && (
-            <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#090d0b]/95 border border-amber-400/40 rounded-lg p-1.5 min-w-[144px] shadow-2xl">
-              {QUICK_EMOTES.map((text) => (
-                <button
-                  key={text}
-                  type="button"
-                  onClick={() => {
-                    onQuickPing(text);
+            <div className="pointer-events-auto mt-1.5 flex flex-col gap-2 bg-[#0a0f0d]/95 backdrop-blur-md border border-white/15 rounded-xl p-2.5 w-[236px] sm:w-[258px] shadow-2xl">
+              <div>
+                <div className="flex items-center justify-between px-1 mb-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    Sound Effects
+                  </span>
+                  <span className="text-[10px] text-slate-400">All Players Hear</span>
+                </div>
+                <div className="flex flex-col gap-1">
+                  {MULTIPLAYER_SOUNDBOARD_CLIPS.map((clip, index) => {
+                    const active = sfxCooldown === clip.id;
+                    return (
+                      <button
+                        key={clip.id}
+                        type="button"
+                        disabled={sfxCooldown !== null}
+                        onClick={() => {
+                          if (sfxCooldown !== null) return;
+                          onPlayMultiplayerSfx(clip.id);
+                          setSfxCooldown(clip.id);
+                          setTimeout(() => setSfxCooldown(null), 1200);
+                          setEmoteOpen(false);
+                        }}
+                        className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-left text-xs font-semibold cursor-pointer flex items-center justify-between gap-2 transition-colors ${
+                          active
+                            ? 'bg-amber-500/25 border-amber-400 text-amber-100'
+                            : 'bg-white/[0.05] border-white/10 hover:bg-amber-500/18 hover:border-amber-400/45 text-slate-100 disabled:opacity-60'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span className="text-[10px] font-mono-num text-amber-300/90">
+                            {index + 1}.
+                          </span>
+                          <span className="truncate">{clip.label}</span>
+                        </span>
+                        <IconVolume className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-white/10 pt-2">
+                <div className="px-1 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Quick Chat
+                </div>
+                <div className="flex flex-wrap gap-1 mb-1.5">
+                  {QUICK_EMOTES.map((text) => (
+                    <button
+                      key={text}
+                      type="button"
+                      onClick={() => {
+                        onQuickPing(text);
+                        setEmoteOpen(false);
+                      }}
+                      className="min-h-[28px] px-2 py-1 rounded-md bg-white/[0.04] hover:bg-emerald-500/20 text-[11px] font-medium text-slate-200 cursor-pointer transition-colors"
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = customChatText.trim();
+                    if (!trimmed) return;
+                    onQuickPing(trimmed);
+                    setCustomChatText('');
                     setEmoteOpen(false);
                   }}
-                  className="px-2.5 py-2 rounded bg-slate-900/90 hover:bg-amber-950/80 text-left text-xs font-semibold text-amber-100 cursor-pointer"
+                  className="flex items-center gap-1"
                 >
-                  {text}
-                </button>
-              ))}
+                  <input
+                    type="text"
+                    value={customChatText}
+                    onChange={(e) => setCustomChatText(e.target.value)}
+                    maxLength={36}
+                    placeholder="Say something..."
+                    className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-black/50 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                  <button
+                    type="submit"
+                    className="h-8 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04130c] text-xs font-bold cursor-pointer"
+                  >
+                    Send
+                  </button>
+                </form>
+              </div>
             </div>
           )}
 
           {menuOpen && (
-            <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#090d0b]/95 border border-white/15 rounded-lg p-1.5 min-w-[140px] shadow-2xl">
+            <div className="pointer-events-auto mt-1.5 flex flex-col gap-1 bg-[#0a0f0d]/95 backdrop-blur-md border border-white/15 rounded-xl p-1.5 min-w-[152px] shadow-2xl">
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
                   onPause();
                 }}
-                className="px-2.5 py-1.5 rounded bg-slate-800/90 text-left text-xs font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white/10 text-left text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
               >
-                Pause Game
+                Pause Match
               </button>
               <button
                 type="button"
                 onClick={onToggleMute}
-                className="px-2.5 py-1.5 rounded bg-slate-900/80 text-left text-xs text-slate-200 hover:bg-slate-800 cursor-pointer"
+                className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-white/8 text-left text-xs text-slate-200 cursor-pointer"
               >
-                {muted ? 'Sound: Off' : 'Sound: On'}
+                {muted ? 'All Audio: Muted' : 'All Audio: On'}
               </button>
               <button
                 type="button"
-                onClick={onToggleTouchControls}
-                className="px-2.5 py-1.5 rounded bg-slate-900/80 text-left text-xs text-slate-200 hover:bg-slate-800 cursor-pointer"
+                onClick={() => {
+                  const next = !musicMuted;
+                  setMusicMuted(next);
+                  soundEngine.setMusicMuted(next);
+                }}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-white/8 text-left text-xs text-slate-200 cursor-pointer"
               >
-                {showTouchControls ? 'Sticks: On' : 'Sticks: Off'}
+                {musicMuted ? 'Music: Off' : 'Music: On'}
+              </button>
+              <div className="px-3 py-1.5 rounded-lg bg-white/[0.03] flex flex-col gap-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono-num">
+                  <span>BGM Vol</span>
+                  <span>{Math.round(musicVolume * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={50}
+                  value={Math.round(musicVolume * 100)}
+                  onChange={(e) => {
+                    const next = Number(e.target.value) / 100;
+                    setMusicVolume(next);
+                    soundEngine.setMusicVolume(next);
+                    if (next > 0 && musicMuted) {
+                      setMusicMuted(false);
+                      soundEngine.setMusicMuted(false);
+                    }
+                  }}
+                  aria-label="Background Music Volume"
+                  className="w-full accent-emerald-400 cursor-pointer h-1.5"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={onToggleTouchControls}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-white/8 text-left text-xs text-slate-200 cursor-pointer"
+              >
+                {showTouchControls ? 'Touch Sticks: On' : 'Touch Sticks: Off'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSocial();
+                }}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-white/8 text-left text-xs text-sky-200 cursor-pointer"
+              >
+                World Chat &amp; Friends
               </button>
               <button
                 type="button"
@@ -357,7 +501,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   setMenuOpen(false);
                   onOpenAchievements();
                 }}
-                className="px-2.5 py-1.5 rounded bg-slate-900/80 text-left text-xs text-amber-200 hover:bg-slate-800 cursor-pointer font-mono-num"
+                className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-white/8 text-left text-xs text-amber-200 cursor-pointer font-mono-num"
               >
                 Badges {unlockedBadges.length}/{hud.achievements.length}
               </button>
@@ -369,7 +513,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       setMenuOpen(false);
                       onQuickPing();
                     }}
-                    className="px-2.5 py-1.5 rounded bg-amber-950/90 text-left text-xs font-semibold text-amber-200 cursor-pointer"
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-amber-500/15 text-left text-xs font-medium text-amber-200 cursor-pointer"
                   >
                     Quick Ping
                   </button>
@@ -380,9 +524,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         setMenuOpen(false);
                         voiceChat.stop();
                       }}
-                      className="px-2.5 py-1.5 rounded bg-rose-950/90 text-left text-xs font-semibold text-rose-200 cursor-pointer"
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg hover:bg-rose-500/20 text-left text-xs font-medium text-rose-200 cursor-pointer"
                     >
-                      Leave Voice Chat
+                      Leave Voice
                     </button>
                   )}
                 </>
@@ -392,55 +536,52 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       </div>
 
-      {/* Transient Top-Center Banners (anchored top-16 so they never block QuickWeaponBar) */}
-      <div className="fixed top-16 inset-x-0 z-30 flex flex-col items-center gap-1 pointer-events-none px-2">
+      {/* Transient Center Banners */}
+      <div className="fixed top-16 inset-x-0 z-30 flex flex-col items-center gap-1.5 pointer-events-none px-2">
         {hud.isMultiplayer && voice.error && (
-          <div className="bg-rose-950/90 border border-rose-500/60 rounded-lg px-3 py-0.5 text-[11px] font-semibold text-rose-200">
+          <div className="bg-rose-950/90 border border-rose-500/50 rounded-lg px-3 py-1 text-xs font-medium text-rose-200">
             {voice.error}
           </div>
         )}
         {hud.respawnTimer > 0 && (
-          <div className="bg-[#160b0d]/95 border border-rose-500/70 rounded-xl px-4 py-1.5 text-center shadow-2xl">
-            <div className="font-display text-lg font-bold text-rose-300">
+          <div className="bg-[#160b0d]/92 backdrop-blur-md border border-rose-500/60 rounded-xl px-5 py-1.5 text-center shadow-2xl">
+            <div className="font-display text-lg font-bold text-rose-200">
               Respawning in {hud.respawnTimer.toFixed(1)}s
             </div>
           </div>
         )}
         {hud.waveBanner && (
-          <div className="bg-[#0b100d]/90 border border-rose-500/40 rounded-lg px-4 py-1 text-center">
-            <div className="font-display text-base sm:text-lg font-bold text-slate-100">
+          <div className="bg-[#080c0a]/88 backdrop-blur-md border border-white/15 rounded-xl px-4 py-1 text-center shadow-lg">
+            <div className="font-display text-base sm:text-lg font-bold text-white tracking-wide">
               {hud.waveBanner}
             </div>
           </div>
         )}
         {hud.lastUnlockBanner && (
-          <div className="bg-[#0b100d]/90 border border-amber-400/50 rounded-lg px-3 py-0.5 text-xs font-semibold text-amber-300">
+          <div className="bg-[#080c0a]/88 backdrop-blur-md border border-amber-400/45 rounded-lg px-3 py-1 text-xs font-semibold text-amber-200">
             {hud.lastUnlockBanner}
           </div>
         )}
         {hud.achievementToast && (
-          <div className="bg-[#0b1510]/95 border border-emerald-400 rounded-lg px-3 py-1 flex items-center gap-2 shadow-lg">
+          <div className="bg-[#080c0a]/92 backdrop-blur-md border border-emerald-400/60 rounded-xl px-3.5 py-1.5 flex items-center gap-2 shadow-lg">
             <span
-              className="px-1.5 py-0.5 rounded font-mono-num text-[10px] font-bold border"
-              style={{
-                backgroundColor: `${hud.achievementToast.color}22`,
-                borderColor: hud.achievementToast.color,
-                color: hud.achievementToast.color,
-              }}
+              className="font-mono-num text-xs font-bold"
+              style={{ color: hud.achievementToast.color }}
             >
               {hud.achievementToast.badgeCode}
             </span>
-            <div className="text-xs font-bold text-white">
+            <span className="text-slate-600">·</span>
+            <div className="text-xs font-semibold text-white">
               {hud.achievementToast.title} (+{hud.achievementToast.rewardXp} XP)
             </div>
           </div>
         )}
       </div>
 
-      {/* Bottom-Center: Single Merged Weapon Box (Tap to Switch, ▲ for List) */}
-      <div className={`flex flex-col items-center gap-1 pb-0.5 ${showTouchControls ? 'hidden' : ''}`}>
+      {/* Bottom-Center: Desktop Weapon Selector */}
+      <div className={`flex flex-col items-center gap-1.5 pb-1 ${showTouchControls ? 'hidden' : ''}`}>
         {weaponPickerOpen && (
-          <div className="pointer-events-auto flex flex-wrap justify-center max-w-md items-center gap-1 bg-[#090d0b]/95 border border-white/15 rounded-lg p-1.5 shadow-2xl">
+          <div className="pointer-events-auto flex flex-wrap justify-center max-w-md items-center gap-1 bg-[#080c0a]/94 backdrop-blur-md border border-white/12 rounded-xl p-1.5 shadow-2xl">
             {hud.weapons.map((ws) => {
               const spec = WEAPONS[ws.id];
               if (!spec || !ws.unlocked) return null;
@@ -453,12 +594,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     onSelectWeapon(ws.id);
                     setWeaponPickerOpen(false);
                   }}
-                  className={`px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                  className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                     active
                       ? isZombie
-                        ? 'bg-slate-800 border-emerald-400 text-white'
-                        : 'bg-slate-800 border-sky-400 text-white'
-                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                        ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                        : 'bg-sky-500/20 border-sky-400 text-white'
+                      : 'bg-white/[0.03] border-white/10 text-slate-300 hover:border-white/25'
                   }`}
                 >
                   {spec.shortName}
@@ -469,19 +610,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         )}
 
         {activeWs && activeSpec && (
-          <div className="pointer-events-auto flex items-center bg-[#0b100d]/90 border border-slate-700/80 rounded-lg overflow-hidden">
+          <div className="pointer-events-auto flex items-center bg-[#080c0a]/86 backdrop-blur-md border border-white/12 rounded-xl overflow-hidden shadow-lg">
             <button
               type="button"
               onClick={handleCycleWeapon}
-              className={`px-3 py-1.5 flex items-center gap-2.5 text-left cursor-pointer border-r border-slate-700/70 ${
-                isZombie ? 'active:bg-emerald-950/60' : 'active:bg-sky-950/60'
-              }`}
+              className="min-h-[38px] px-3.5 py-1.5 flex items-center gap-2.5 text-left cursor-pointer border-r border-white/10 hover:bg-white/[0.04] transition-colors"
             >
-              <span className="text-xs font-bold text-white whitespace-nowrap">
+              <span className="text-xs font-semibold text-white whitespace-nowrap">
                 {activeSpec.shortName}
               </span>
               <span
-                className={`text-[11px] font-mono-num font-bold ${
+                className={`text-xs font-mono-num font-bold ${
                   activeWs.reloading
                     ? 'text-amber-300'
                     : activeSpec.ammoMax === 0
@@ -495,13 +634,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     ? 'RLD'
                     : `${activeWs.ammo}/${activeSpec.ammoMax}`}
               </span>
-              <span className="text-[10px] text-slate-400">↻</span>
+              <IconSwap className="w-3.5 h-3.5 text-slate-400" />
             </button>
             <button
               type="button"
               onClick={() => setWeaponPickerOpen((v) => !v)}
               aria-label="Choose weapon"
-              className="px-2 py-1.5 text-[10px] text-slate-300 hover:text-white cursor-pointer"
+              className="min-h-[38px] px-2.5 py-1.5 text-[10px] text-slate-300 hover:text-white cursor-pointer"
             >
               {weaponPickerOpen ? '▼' : '▲'}
             </button>

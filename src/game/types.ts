@@ -199,6 +199,8 @@ export interface RemotePlayer {
   y: number;
   targetX: number;
   targetY: number;
+  vx: number;
+  vy: number;
   angle: number;
   targetAngle: number;
   hp: number;
@@ -209,6 +211,11 @@ export interface RemotePlayer {
   alive: boolean;
   walkPhase: number;
   hitFlash: number;
+  swingTimer: number;
+  lastPacketAt: number;
+  lastPacketSeq: number;
+  charSkin?: string;
+  weaponSkin?: string;
 }
 
 export interface PingMarker {

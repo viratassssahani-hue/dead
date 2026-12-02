@@ -13,7 +13,9 @@ import { MutationTreeModal } from './components/MutationTreeModal';
 import { GameOverModal, PauseModal } from './components/PauseAndGameOverModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ShopModal } from './components/ShopModal';
+import { SocialHubModal } from './components/SocialHubModal';
 import { shopStore } from './game/shop';
+import { socialStore } from './game/social';
 import { bossTransform } from './game/bossTransform';
 import { achievementStore } from './game/achievements';
 import { soundEngine } from './game/audio';
@@ -106,9 +108,27 @@ export default function App() {
   });
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
+  const [showSocialModal, setShowSocialModal] = useState(false);
+  const [pendingJoinRoomCode, setPendingJoinRoomCode] = useState<string | null>(null);
   const [coins, setCoins] = useState(() => shopStore.getState().coins);
+  const [socialAccount, setSocialAccount] = useState(() => socialStore.getAccount());
   const prevKillsRef = useRef(0);
   useEffect(() => shopStore.subscribe(() => setCoins(shopStore.getState().coins)), []);
+  useEffect(() => socialStore.subscribe(() => setSocialAccount(socialStore.getAccount())), []);
+
+  // Unlock HTML5 audio & WebAudio on first user gesture so soundtrack starts seamlessly
+  useEffect(() => {
+    const onFirstGesture = () => {
+      soundEngine.unlock();
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    window.addEventListener('keydown', onFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+  }, []);
+
   useEffect(() => {
     if (hud.kills < prevKillsRef.current) {
       prevKillsRef.current = hud.kills;
@@ -121,6 +141,13 @@ export default function App() {
     }
     prevKillsRef.current = hud.kills;
   }, [hud.kills]);
+
+  useEffect(() => {
+    void socialStore.syncPresence({
+      roomCode: hud.roomCode ?? null,
+      kills: hud.lifetimeKills,
+    });
+  }, [hud.roomCode, hud.lifetimeKills]);
 
   const hudRef = useRef<HUDStateSnapshot>(INITIAL_HUD);
   hudRef.current = hud;
@@ -225,12 +252,22 @@ export default function App() {
         if (e.code === 'Escape') {
           setShowMultiplayerModal(false);
           setShowAchievementsModal(false);
+          setShowSocialModal(false);
+          setShowShopModal(false);
         }
         return;
       }
 
       if (e.code === 'Escape') {
         e.preventDefault();
+        if (showSocialModal) {
+          setShowSocialModal(false);
+          return;
+        }
+        if (showShopModal) {
+          setShowShopModal(false);
+          return;
+        }
         if (showAchievementsModal) {
           setShowAchievementsModal(false);
           return;
@@ -330,7 +367,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [showAchievementsModal, syncKeyboardMovement]);
+  }, [showAchievementsModal, showShopModal, showSocialModal, syncKeyboardMovement]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -442,11 +479,14 @@ export default function App() {
             humanClass={selectedHumanClass}
             mapId={selectedMapId}
             coins={coins}
+            accountName={socialAccount.name}
+            friendCode={socialAccount.friendCode}
             onSelectFaction={setSelectedFaction}
             onSelectHumanClass={setSelectedHumanClass}
             onSelectMap={setSelectedMapId}
             onStartSolo={handleStartSolo}
             onOpenMultiplayer={() => setShowMultiplayerModal(true)}
+            onOpenSocial={() => setShowSocialModal(true)}
             onOpenAchievements={() => setShowAchievementsModal(true)}
             onOpenShop={() => setShowShopModal(true)}
             unlockedBadges={unlockedBadgesCount}
@@ -468,6 +508,7 @@ export default function App() {
           onToggleTouchControls={() => setShowTouchControls((prev) => !prev)}
           onPause={() => engineRef.current?.setPhase('PAUSED')}
           onOpenShop={() => setShowShopModal(true)}
+          onOpenSocial={() => setShowSocialModal(true)}
           onOpenMutationTree={() => engineRef.current?.setPhase('MUTATION_TREE')}
           onOpenAchievements={() => setShowAchievementsModal(true)}
           onQuickPing={(text) =>
@@ -475,6 +516,7 @@ export default function App() {
               text || (hud.faction === 'zombie' ? 'Swarm here!' : 'Need backup!')
             )
           }
+          onPlayMultiplayerSfx={(sfxId) => engineRef.current?.sendMultiplayerSfx(sfxId)}
           onSelectWeapon={handleSelectWeapon}
         />
       )}
@@ -540,12 +582,28 @@ export default function App() {
           initialHumanClass={selectedHumanClass}
           initialMapId={selectedMapId}
           initialNoBots={noBots}
+          autoJoinCode={pendingJoinRoomCode}
           onFactionChange={setSelectedFaction}
           onHumanClassChange={setSelectedHumanClass}
           onMapChange={setSelectedMapId}
           onNoBotsChange={setNoBots}
           onLaunchDirectP2P={handleLaunchDirectP2P}
-          onClose={() => setShowMultiplayerModal(false)}
+          onClose={() => {
+            setPendingJoinRoomCode(null);
+            setShowMultiplayerModal(false);
+          }}
+        />
+      )}
+
+      {showSocialModal && (
+        <SocialHubModal
+          activeRoomCode={hud.roomCode}
+          onJoinFriendRoom={(code) => {
+            setShowSocialModal(false);
+            setPendingJoinRoomCode(code);
+            setShowMultiplayerModal(true);
+          }}
+          onClose={() => setShowSocialModal(false)}
         />
       )}
 

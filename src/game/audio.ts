@@ -1,8 +1,98 @@
 import { WeaponId } from './types';
 
+export type MusicTrack = 'none' | 'menu' | 'gameplay' | 'boss';
+
+export type MultiplayerSfxId =
+  | 'chup_mc'
+  | 'thoda_lund'
+  | 'gian_hain'
+  | 'modi_ji'
+  | 'lere_kill';
+
+export interface MultiplayerSfxMeta {
+  id: MultiplayerSfxId;
+  label: string;
+  shortTag: string;
+  url: string;
+  maxDurationSec?: number;
+}
+
+export const MULTIPLAYER_SOUNDBOARD_CLIPS: MultiplayerSfxMeta[] = [
+  {
+    id: 'chup_mc',
+    label: 'Chup MC',
+    shortTag: 'Chup MC',
+    url: '/assets/aistudio/chup-mc-old-man_f8587e17.mp3',
+  },
+  {
+    id: 'thoda_lund',
+    label: 'Thoda L**d Hai Kya',
+    shortTag: 'Thoda Hai Kya',
+    url: '/assets/aistudio/tu-thoda-l-nd-hai-kya_UA8sxOz_7454fac7.mp3',
+  },
+  {
+    id: 'gian_hain',
+    label: 'Gian Hain Aap',
+    shortTag: 'Gian Hain Aap',
+    url: '/assets/aistudio/gian-hain-aap_1ed56620.mp3',
+  },
+  {
+    id: 'modi_ji',
+    label: 'Modi Ji BKL',
+    shortTag: 'Modi Ji BKL',
+    url: '/assets/aistudio/modi-ji-bkl_e672e58c.mp3',
+  },
+];
+
+export const MULTIPLAYER_SFX_META: Record<MultiplayerSfxId, MultiplayerSfxMeta> = {
+  chup_mc: MULTIPLAYER_SOUNDBOARD_CLIPS[0],
+  thoda_lund: MULTIPLAYER_SOUNDBOARD_CLIPS[1],
+  gian_hain: MULTIPLAYER_SOUNDBOARD_CLIPS[2],
+  modi_ji: MULTIPLAYER_SOUNDBOARD_CLIPS[3],
+  lere_kill: {
+    id: 'lere_kill',
+    label: 'Le Re L**d Ke',
+    shortTag: 'Le Re L**d Ke',
+    url: '/assets/aistudio/lere-lund-ke_2482a256.mp3',
+    maxDurationSec: 1.5,
+  },
+};
+
+const TRACK_URLS: Record<Exclude<MusicTrack, 'none'>, string> = {
+  menu: '/assets/aistudio/menu_theme_a87c06c1.wav',
+  gameplay: '/assets/aistudio/gameplay_loop_f92ab962.wav',
+  boss: '/assets/aistudio/battle_boss_6f2a8da3.wav',
+};
+
+const MUSIC_VOL_KEY = 'dead_reign_music_vol_v1';
+const DEFAULT_MUSIC_VOL = 0.13;
+
+function loadSavedMusicVolume(): number {
+  if (typeof window === 'undefined') return DEFAULT_MUSIC_VOL;
+  try {
+    const raw = window.localStorage.getItem(MUSIC_VOL_KEY);
+    if (raw === null) return DEFAULT_MUSIC_VOL;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_MUSIC_VOL;
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private musicMuted = false;
+  private musicVolume = loadSavedMusicVolume();
+  private musicDucked = false;
+  private sfxDuckActive = false;
+  private sfxStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeVoiceSfx: HTMLAudioElement | null = null;
+  private voiceSfxCache = new Map<MultiplayerSfxId, HTMLAudioElement>();
+  private currentTrack: MusicTrack = 'none';
+  private pendingTrack: MusicTrack = 'none';
+  private trackAudio = new Map<Exclude<MusicTrack, 'none'>, HTMLAudioElement>();
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -20,8 +110,102 @@ class SoundEngine {
     return this.ctx;
   }
 
+  private getOrCreateAudio(track: Exclude<MusicTrack, 'none'>): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    let el = this.trackAudio.get(track);
+    if (!el) {
+      el = new Audio(TRACK_URLS[track]);
+      el.loop = true;
+      el.preload = 'auto';
+      this.trackAudio.set(track, el);
+    }
+    return el;
+  }
+
+  private syncMusicVolumes(): void {
+    const duckFactor = this.sfxDuckActive ? 0.25 : this.musicDucked ? 0.35 : 1;
+    const effectiveVol =
+      this.muted || this.musicMuted ? 0 : this.musicVolume * duckFactor;
+    for (const [key, el] of this.trackAudio.entries()) {
+      el.volume = effectiveVol;
+      el.muted = this.muted || this.musicMuted;
+      if (key !== this.currentTrack && !el.paused) {
+        el.pause();
+      }
+    }
+  }
+
+  public setMusicTrack(track: MusicTrack): void {
+    if (this.currentTrack === track) {
+      this.syncMusicVolumes();
+      return;
+    }
+    this.currentTrack = track;
+    this.pendingTrack = track;
+
+    for (const [key, el] of this.trackAudio.entries()) {
+      if (key !== track) {
+        el.pause();
+        try {
+          el.currentTime = 0;
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (track === 'none') return;
+    const target = this.getOrCreateAudio(track);
+    if (!target) return;
+    this.syncMusicVolumes();
+    if (!this.muted && !this.musicMuted) {
+      target.play().catch(() => {
+        this.pendingTrack = track;
+      });
+    }
+  }
+
+  public setMusicDucked(ducked: boolean): void {
+    this.musicDucked = ducked;
+    this.syncMusicVolumes();
+  }
+
+  public setMusicVolume(vol: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, vol));
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(MUSIC_VOL_KEY, String(this.musicVolume));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    this.syncMusicVolumes();
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public setMusicMuted(muted: boolean): void {
+    this.musicMuted = muted;
+    this.syncMusicVolumes();
+    if (!muted && !this.muted && this.currentTrack !== 'none') {
+      const target = this.getOrCreateAudio(this.currentTrack);
+      target?.play().catch(() => {});
+    }
+  }
+
+  public isMusicMuted(): boolean {
+    return this.musicMuted;
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    this.syncMusicVolumes();
+    if (!muted && this.currentTrack !== 'none' && !this.musicMuted) {
+      const target = this.getOrCreateAudio(this.currentTrack);
+      target?.play().catch(() => {});
+    }
   }
 
   public isMuted(): boolean {
@@ -30,6 +214,76 @@ class SoundEngine {
 
   public unlock(): void {
     this.ensureContext();
+    if (this.pendingTrack !== 'none' && !this.muted && !this.musicMuted) {
+      const target = this.getOrCreateAudio(this.pendingTrack);
+      if (target && target.paused) {
+        this.syncMusicVolumes();
+        target.play().catch(() => {});
+      }
+    }
+  }
+
+  public playMultiplayerSfx(id: MultiplayerSfxId): void {
+    if (this.muted || typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    const meta = MULTIPLAYER_SFX_META[id];
+    if (!meta) return;
+
+    if (this.sfxStopTimer) {
+      clearTimeout(this.sfxStopTimer);
+      this.sfxStopTimer = null;
+    }
+    if (this.activeVoiceSfx) {
+      try {
+        this.activeVoiceSfx.pause();
+        this.activeVoiceSfx.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+
+    let el = this.voiceSfxCache.get(id);
+    if (!el) {
+      el = new Audio(meta.url);
+      el.preload = 'auto';
+      this.voiceSfxCache.set(id, el);
+    }
+
+    const clearDuck = () => {
+      if (this.activeVoiceSfx === el) {
+        this.sfxDuckActive = false;
+        this.syncMusicVolumes();
+      }
+    };
+
+    try {
+      el.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    el.volume = 0.78;
+    el.onended = clearDuck;
+    el.onerror = clearDuck;
+
+    this.activeVoiceSfx = el;
+    this.sfxDuckActive = true;
+    this.syncMusicVolumes();
+    el.play().catch(() => {
+      clearDuck();
+    });
+
+    if (meta.maxDurationSec && meta.maxDurationSec > 0) {
+      this.sfxStopTimer = setTimeout(() => {
+        if (this.activeVoiceSfx === el) {
+          try {
+            el.pause();
+            el.currentTime = 0;
+          } catch {
+            // ignore
+          }
+          clearDuck();
+        }
+      }, meta.maxDurationSec * 1000);
+    }
   }
 
   public playWeapon(weaponId: WeaponId): void {

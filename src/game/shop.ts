@@ -11,6 +11,7 @@ export interface SkinStatMod {
   bonusPierce?: number;
   critChance?: number;
   slowDuration?: number;
+  healOnKill?: number;
 }
 
 export interface SkinItem {
@@ -30,7 +31,9 @@ export type ArmoryUpgradeId =
   | 'kinetic_boots'
   | 'quick_mag'
   | 'scavenger_magnet'
-  | 'pack_leader';
+  | 'pack_leader'
+  | 'vampire_fangs'
+  | 'luck_module';
 
 export interface ArmoryUpgradeSpec {
   id: ArmoryUpgradeId;
@@ -106,6 +109,24 @@ export const ARMORY_UPGRADES: ArmoryUpgradeSpec[] = [
     basePrice: 160,
     priceStep: 120,
     perRankLabel: '+1 Max Ally',
+  },
+  {
+    id: 'vampire_fangs',
+    name: 'Blood Siphon',
+    description: 'Steals life from every eliminated target in solo & PvP.',
+    maxRank: 5,
+    basePrice: 135,
+    priceStep: 95,
+    perRankLabel: '+3 HP Heal on Kill',
+  },
+  {
+    id: 'luck_module',
+    name: 'Critical Matrix',
+    description: 'Boosts critical strike odds and bonus coin loot.',
+    maxRank: 5,
+    basePrice: 145,
+    priceStep: 100,
+    perRankLabel: '+6% Crit (1.85x) · +10% Coins',
   },
 ];
 
@@ -284,6 +305,36 @@ export const CHAR_SKINS: SkinItem[] = [
       coinMult: 0.25,
     },
   },
+  {
+    id: 'neon_samurai',
+    name: 'Cyber Ronin',
+    price: 360,
+    color: '#2563eb',
+    glow: '#60a5fa',
+    aura: 'electric',
+    perkLabel: '+14% Speed · +12% Crit · -15% Dash CD',
+    statMod: { speedMult: 0.14, critChance: 0.12, cooldownMult: 0.15 },
+  },
+  {
+    id: 'doom_trooper',
+    name: 'Bio-Hazard Titan',
+    price: 480,
+    color: '#15803d',
+    glow: '#bef264',
+    aura: 'bubbles',
+    perkLabel: '+75 Max HP · +12% Armor · +10% DMG',
+    statMod: { hpBonus: 75, armorBonus: 0.12, damageMult: 0.1 },
+  },
+  {
+    id: 'eclipse_king',
+    name: 'Eclipse Monarch',
+    price: 820,
+    color: '#be123c',
+    glow: '#fda4af',
+    aura: 'orbit',
+    perkLabel: '+6 HP/Kill · +18% DMG · +12% Fire Rate',
+    statMod: { healOnKill: 6, damageMult: 0.18, fireRateMult: 0.12 },
+  },
 ];
 
 export const WEAPON_SKINS: SkinItem[] = [
@@ -397,6 +448,26 @@ export const WEAPON_SKINS: SkinItem[] = [
     perkLabel: '+1 Bullet Pierce · +20% Damage · +12% Crit',
     statMod: { bonusPierce: 1, damageMult: 0.2, critChance: 0.12 },
   },
+  {
+    id: 'electric_storm',
+    name: 'Storm Arc',
+    price: 330,
+    color: '#0284c7',
+    glow: '#38bdf8',
+    aura: 'electric',
+    perkLabel: '+15% Fire Rate · +10% Crit · +12% Reload',
+    statMod: { fireRateMult: 0.15, critChance: 0.1, reloadMult: 0.12 },
+  },
+  {
+    id: 'vampire_ruby',
+    name: 'Blood Ruby',
+    price: 500,
+    color: '#e11d48',
+    glow: '#fda4af',
+    aura: 'orbit',
+    perkLabel: '+16% Damage · +4 HP Heal/Kill',
+    statMod: { damageMult: 0.16, healOnKill: 4 },
+  },
 ];
 
 export interface ShopState {
@@ -423,6 +494,7 @@ export interface CombinedShopBonuses {
   slowDuration: number;
   magnetBonus: number;
   extraAllies: number;
+  healOnKillBonus: number;
 }
 
 const KEY = 'dead_reign_shop_v1';
@@ -435,6 +507,8 @@ function defaultUpgrades(): Record<ArmoryUpgradeId, number> {
     quick_mag: 0,
     scavenger_magnet: 0,
     pack_leader: 0,
+    vampire_fangs: 0,
+    luck_module: 0,
   };
 }
 
@@ -452,7 +526,7 @@ class ShopStore {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<ShopState>;
         return {
-          coins: typeof parsed.coins === 'number' ? parsed.coins : 250,
+          coins: typeof parsed.coins === 'number' ? parsed.coins : 500,
           ownedCharSkins: Array.isArray(parsed.ownedCharSkins)
             ? parsed.ownedCharSkins
             : ['default'],
@@ -468,7 +542,7 @@ class ShopStore {
       // ignore storage errors
     }
     return {
-      coins: 250,
+      coins: 500,
       ownedCharSkins: ['default'],
       ownedWeaponSkins: ['default'],
       equippedCharSkin: 'default',
@@ -576,6 +650,49 @@ class ShopStore {
     return WEAPON_SKINS.find((s) => s.id === this.state.equippedWeaponSkin) ?? WEAPON_SKINS[0];
   }
 
+  rollMysteryCrate(cost = 150): { ok: boolean; label: string; category: 'skin' | 'upgrade' | 'coins' | 'error' } {
+    if (this.state.coins < cost) {
+      return { ok: false, label: `Need ${cost} Coins`, category: 'error' };
+    }
+    this.state.coins -= cost;
+
+    const lockedChar = CHAR_SKINS.filter((s) => !this.state.ownedCharSkins.includes(s.id));
+    const lockedWeapon = WEAPON_SKINS.filter((s) => !this.state.ownedWeaponSkins.includes(s.id));
+    const upgradable = ARMORY_UPGRADES.filter((u) => (this.state.upgrades[u.id] ?? 0) < u.maxRank);
+
+    const roll = Math.random();
+    if (roll < 0.42 && (lockedChar.length > 0 || lockedWeapon.length > 0)) {
+      if (lockedChar.length > 0 && (lockedWeapon.length === 0 || Math.random() < 0.55)) {
+        const pick = lockedChar[Math.floor(Math.random() * lockedChar.length)];
+        this.state.ownedCharSkins.push(pick.id);
+        this.state.equippedCharSkin = pick.id;
+        this.save();
+        return { ok: true, label: `Unlocked Character Skin: ${pick.name}`, category: 'skin' };
+      }
+      const pick = lockedWeapon[Math.floor(Math.random() * lockedWeapon.length)];
+      this.state.ownedWeaponSkins.push(pick.id);
+      this.state.equippedWeaponSkin = pick.id;
+      this.save();
+      return { ok: true, label: `Unlocked Weapon Finish: ${pick.name}`, category: 'skin' };
+    }
+
+    if (roll < 0.72 && upgradable.length > 0) {
+      const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+      this.state.upgrades[pick.id] = (this.state.upgrades[pick.id] ?? 0) + 1;
+      this.save();
+      return {
+        ok: true,
+        label: `Upgraded ${pick.name} to Rank ${this.state.upgrades[pick.id]}`,
+        category: 'upgrade',
+      };
+    }
+
+    const jackpot = Math.random() < 0.25 ? 420 : 190 + Math.floor(Math.random() * 140);
+    this.state.coins += jackpot;
+    this.save();
+    return { ok: true, label: `Coin Jackpot: +${jackpot} Coins`, category: 'coins' };
+  }
+
   getCombinedBonuses(): CombinedShopBonuses {
     const c = this.getActiveCharSkin().statMod;
     const w = this.getActiveWeaponSkin().statMod;
@@ -588,13 +705,18 @@ class ShopStore {
       reloadMult: (c.reloadMult ?? 0) + (w.reloadMult ?? 0) + (u.quick_mag ?? 0) * 0.14,
       armorBonus: (c.armorBonus ?? 0) + (w.armorBonus ?? 0),
       regenBonus: (c.regenBonus ?? 0) + (w.regenBonus ?? 0) + (u.vitality_core ?? 0) * 0.8,
-      coinMult: (c.coinMult ?? 0) + (w.coinMult ?? 0) + (u.scavenger_magnet ?? 0) * 0.12,
+      coinMult:
+        (c.coinMult ?? 0) +
+        (w.coinMult ?? 0) +
+        (u.scavenger_magnet ?? 0) * 0.12 +
+        (u.luck_module ?? 0) * 0.1,
       cooldownMult: (c.cooldownMult ?? 0) + (w.cooldownMult ?? 0) + (u.kinetic_boots ?? 0) * 0.06,
       bonusPierce: (c.bonusPierce ?? 0) + (w.bonusPierce ?? 0),
-      critChance: (c.critChance ?? 0) + (w.critChance ?? 0),
+      critChance: (c.critChance ?? 0) + (w.critChance ?? 0) + (u.luck_module ?? 0) * 0.06,
       slowDuration: Math.max(c.slowDuration ?? 0, w.slowDuration ?? 0),
       magnetBonus: (u.scavenger_magnet ?? 0) * 35,
       extraAllies: u.pack_leader ?? 0,
+      healOnKillBonus: (c.healOnKill ?? 0) + (w.healOnKill ?? 0) + (u.vampire_fangs ?? 0) * 3,
     };
   }
 }

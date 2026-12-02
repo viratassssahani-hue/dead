@@ -12,6 +12,7 @@ import {
 } from '../game/shop';
 import { drawSkinAura } from '../game/skinFx';
 import { Faction } from '../game/types';
+import { IconCoin } from './TacticalIcons';
 
 interface ShopModalProps {
   inMatch?: boolean;
@@ -46,22 +47,39 @@ const ArmoryPreviewCanvas: React.FC<ArmoryPreviewCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(240, Math.round(rect.width || 280));
+      const h = Math.max(150, Math.round(rect.height || 180));
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      return { w, h, dpr };
+    };
+
+    let dims = resize();
+    const ro = new ResizeObserver(() => {
+      dims = resize();
+    });
+    ro.observe(canvas);
+
     let raf = 0;
-    const draw = () => {
-      const w = canvas.width;
-      const h = canvas.height;
-      const t = performance.now() * 0.002;
+    const draw = (now: number) => {
+      const { w, h, dpr } = dims;
+      const t = now * 0.002;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle arena radial floor
-      const bg = ctx.createRadialGradient(w / 2, h / 2, 12, w / 2, h / 2, w * 0.56);
-      bg.addColorStop(0, '#14201a');
+      const bg = ctx.createRadialGradient(w / 2, h / 2, 12, w / 2, h / 2, w * 0.58);
+      bg.addColorStop(0, '#13201a');
       bg.addColorStop(1, '#070b09');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      // Tactical grid lines
-      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.035)';
       ctx.lineWidth = 1;
       for (let gx = 20; gx < w; gx += 28) {
         ctx.beginPath();
@@ -79,14 +97,15 @@ const ArmoryPreviewCanvas: React.FC<ArmoryPreviewCanvasProps> = ({
       const cx = w / 2;
       const cy = h / 2;
       const radius = 28;
-      const angle = Math.sin(t * 0.65) * 0.35 - 0.15;
+      const angle = Math.sin(t * 0.65) * 0.3 - 0.12;
+      const breathe = 1 + Math.sin(t * 1.4) * 0.025;
 
-      // Ground aura FX from real skinFx renderer
       drawSkinAura(ctx, cx, cy, radius, charSkin);
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
+      ctx.scale(breathe, breathe);
 
       const skinActive = charSkin.id !== 'default';
       const bodyColor = skinActive
@@ -100,19 +119,16 @@ const ArmoryPreviewCanvas: React.FC<ArmoryPreviewCanvasProps> = ({
           ? '#6ee7b7'
           : '#bae6fd';
 
-      // Model accessories (horns, ice spikes, cyber ribbons, etc.)
       drawPlayerSkinModelAccents(ctx, charSkin.id, radius, faction === 'zombie');
 
-      // Shoulders / torso
       ctx.fillStyle = bodyColor;
       ctx.strokeStyle = glowColor;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.roundRect(-radius * 0.52, -radius * 0.86, radius * 1.05, radius * 1.72, 10);
       ctx.fill();
       ctx.stroke();
 
-      // Arms + weapon silhouette
       ctx.fillStyle = faction === 'zombie' ? '#6ee7b7' : '#e2e8f0';
       ctx.beginPath();
       ctx.roundRect(6, -radius * 0.62, 18, 7, 3);
@@ -139,7 +155,6 @@ const ArmoryPreviewCanvas: React.FC<ArmoryPreviewCanvasProps> = ({
       ctx.fillRect(46, 3, 7, 5);
       ctx.restore();
 
-      // Head & glowing eyes / visor
       ctx.fillStyle = bodyColor;
       ctx.strokeStyle = glowColor;
       ctx.lineWidth = 2;
@@ -167,19 +182,21 @@ const ArmoryPreviewCanvas: React.FC<ArmoryPreviewCanvasProps> = ({
       }
 
       ctx.restore();
+      ctx.restore();
       raf = requestAnimationFrame(draw);
     };
 
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [charSkin, weaponSkin, faction]);
 
   return (
     <canvas
       ref={canvasRef}
-      width={280}
-      height={180}
-      className="w-full h-[150px] sm:h-[180px] rounded-xl border border-white/10 bg-[#070b09]"
+      className="w-full h-[156px] sm:h-[184px] rounded-xl border border-white/10 bg-[#070b09]"
     />
   );
 };
@@ -232,33 +249,36 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-2.5 sm:p-5">
-      <div className="w-full max-w-4xl max-h-[92dvh] flex flex-col rounded-2xl border border-white/15 bg-[#090e0b] text-slate-100 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-5xl max-h-[92dvh] flex flex-col rounded-2xl border border-white/12 bg-[#090e0b] text-slate-100 shadow-2xl overflow-hidden">
         {/* Top Bar */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10">
           <div className="min-w-0">
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-white truncate">
               Armory &amp; Tactical Loadout
             </h2>
-            <div className="text-xs text-slate-400 font-mono-num flex items-center gap-2">
-              <span className="text-amber-300 font-bold">🪙 {state.coins.toLocaleString()} Coins</span>
-              <span>·</span>
-              <span>Skins grant real combat perks &amp; permanent upgrades</span>
+            <div className="text-xs text-slate-400 font-mono-num flex items-center gap-2 mt-0.5">
+              <span className="text-amber-300 font-semibold flex items-center gap-1">
+                <IconCoin className="w-3.5 h-3.5" />
+                {state.coins.toLocaleString()} Coins
+              </span>
+              <span className="text-slate-600">·</span>
+              <span className="font-sans">Skins grant combat perks &amp; permanent upgrades</span>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-100 cursor-pointer whitespace-nowrap"
+            className="min-h-[42px] px-4 py-2 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-xs font-semibold text-slate-100 cursor-pointer whitespace-nowrap"
           >
             Close
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-white/5 flex flex-wrap gap-1.5">
+        <div className="px-4 sm:px-6 pt-3 pb-2.5 border-b border-white/8 flex flex-wrap gap-1.5">
           {[
             { id: 'char' as const, label: 'Character Skins' },
-            { id: 'weapon' as const, label: 'Weapon Skins' },
+            { id: 'weapon' as const, label: 'Weapon Finishes' },
             { id: 'upgrades' as const, label: 'Permanent Upgrades' },
             { id: 'drops' as const, label: inMatch ? 'Field Drops (Live)' : 'Field Drops' },
           ].map((item) => (
@@ -269,10 +289,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 soundEngine.playUiSelect();
                 setTab(item.id);
               }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 tab === item.id
                   ? 'bg-emerald-500 text-[#04130c]'
-                  : 'bg-slate-900/90 text-slate-300 border border-slate-800 hover:border-slate-600'
+                  : 'bg-white/[0.03] text-slate-300 border border-white/10 hover:border-white/25'
               }`}
             >
               {item.label}
@@ -280,72 +300,99 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           ))}
         </div>
 
-        {/* Main Body: Live Loadout Preview + Catalog */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5">
-          {/* Left Column: Live Loadout Preview & Active Perks */}
-          <div className="md:col-span-4 flex flex-col gap-3">
-            <div className="rounded-xl border border-white/10 bg-[#0d1410] p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-200">Live Loadout Preview</span>
-                <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewFaction('zombie')}
-                    className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
-                      previewFaction === 'zombie'
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Zombie
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewFaction('human')}
-                    className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
-                      previewFaction === 'human'
-                        ? 'bg-sky-400 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Human
-                  </button>
-                </div>
-              </div>
-
-              <ArmoryPreviewCanvas
-                charSkin={activeCharSkin}
-                weaponSkin={activeWeaponSkin}
-                faction={previewFaction}
-              />
-
-              <div className="space-y-1 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400">Model</span>
-                  <span className="font-bold text-slate-100 truncate">{activeCharSkin.name}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400">Weapon</span>
-                  <span className="font-bold text-slate-100 truncate">{activeWeaponSkin.name}</span>
-                </div>
+        {/* Main Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6">
+          {/* Left Column: HiDPI Loadout Preview & Active Perks (whitespace separated, no nested cards) */}
+          <div className="md:col-span-4 flex flex-col gap-4 md:border-r md:border-white/8 md:pr-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-200">Live Loadout Preview</span>
+              <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setPreviewFaction('zombie')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    previewFaction === 'zombie'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Zombie
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFaction('human')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    previewFaction === 'human'
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Human
+                </button>
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#0d1410] p-3.5 space-y-1.5">
-              <div className="text-xs font-bold text-emerald-300">Active Combat Bonuses</div>
+            <ArmoryPreviewCanvas
+              charSkin={activeCharSkin}
+              weaponSkin={activeWeaponSkin}
+              faction={previewFaction}
+            />
+
+            <div className="space-y-1.5 text-xs pt-1 border-t border-white/8">
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <span className="text-slate-400">Character</span>
+                <span className="font-semibold text-slate-100 truncate">{activeCharSkin.name}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Weapon Finish</span>
+                <span className="font-semibold text-slate-100 truncate">{activeWeaponSkin.name}</span>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-white/8 space-y-1.5">
+              <div className="text-xs font-semibold text-emerald-300">Active Combat Bonuses</div>
               {activeStatChips.length === 0 ? (
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Equip skins or buy Armory upgrades to boost HP, damage, fire rate, speed, and coin drops.
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Equip skins or purchase Armory upgrades to boost HP, damage, fire rate, speed, and coin drops.
                 </p>
               ) : (
-                <div className="text-[11px] font-mono-num text-slate-200 leading-relaxed">
+                <div className="text-xs font-mono-num text-slate-200 leading-relaxed">
                   {activeStatChips.join(' · ')}
                 </div>
               )}
             </div>
 
+            <div className="pt-3 border-t border-white/8 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-amber-300">Mystery Supply Crate</span>
+                <span className="font-mono-num text-amber-200 font-bold">150 Coins</span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Roll for random Skins, Weapon Finishes, Upgrade Ranks, or Coin Jackpots.
+              </p>
+              <button
+                type="button"
+                disabled={state.coins < 150}
+                onClick={() => {
+                  soundEngine.playUiSelect();
+                  const res = shopStore.rollMysteryCrate(150);
+                  if (res.ok) {
+                    soundEngine.playLevelUp();
+                  }
+                  setToast(res.label);
+                }}
+                className={`min-h-[40px] w-full rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  state.coins >= 150
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    : 'bg-white/[0.04] text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                Open Mystery Crate · 150 Coins
+              </button>
+            </div>
+
             {toast && (
-              <div className="rounded-lg border border-emerald-400/50 bg-emerald-950/70 px-3 py-2 text-xs font-semibold text-emerald-200">
+              <div className="rounded-lg border border-emerald-400/50 bg-emerald-950/60 px-3 py-2 text-xs font-semibold text-emerald-200">
                 {toast}
               </div>
             )}
@@ -354,7 +401,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {/* Right Column: Interactive Catalog */}
           <div className="md:col-span-8">
             {tab === 'char' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {CHAR_SKINS.map((item) => {
                   const isOwned = state.ownedCharSkins.includes(item.id);
                   const isEquipped = state.equippedCharSkin === item.id;
@@ -364,10 +411,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                      className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
                         isEquipped
-                          ? 'border-emerald-400 bg-emerald-950/25'
-                          : 'border-white/10 bg-[#0d1410] hover:border-white/25'
+                          ? 'border-emerald-400/75 bg-emerald-950/25'
+                          : 'border-white/10 bg-[#101714] hover:border-white/25'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -376,7 +423,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           style={{
                             backgroundColor: item.color,
                             borderColor: item.glow,
-                            boxShadow: `0 0 14px ${item.glow}66`,
+                            boxShadow: `0 0 12px ${item.glow}55`,
                           }}
                         >
                           <div className="flex gap-1">
@@ -386,17 +433,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-bold text-white truncate">{item.name}</div>
-                          <div className="text-[11px] font-mono-num flex items-center gap-1.5">
+                          <div className="text-xs font-mono-num flex items-center gap-1.5">
                             <span className={rarity.color}>{rarity.label}</span>
                             <span className="text-slate-600">·</span>
                             <span className="text-amber-300 font-semibold">
-                              {isOwned ? 'Owned' : `🪙 ${item.price}`}
+                              {isOwned ? 'Owned' : `${item.price} Coins`}
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="text-xs font-medium text-emerald-300/95 font-mono-num">
+                      <div className="text-xs font-medium text-emerald-300 font-mono-num">
                         {item.perkLabel}
                       </div>
 
@@ -408,21 +455,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           const ok = shopStore.selectCharSkin(item.id);
                           if (ok && !isOwned) setToast(`Unlocked & Equipped: ${item.name}`);
                         }}
-                        className={`min-h-[42px] w-full rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        className={`min-h-[42px] w-full rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                           isEquipped
-                            ? 'bg-emerald-950 border border-emerald-400 text-emerald-200'
+                            ? 'bg-emerald-500/15 border border-emerald-400/60 text-emerald-200'
                             : isOwned
-                              ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                              ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white'
                               : canAfford
-                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                                : 'bg-slate-900 text-slate-600 cursor-not-allowed'
+                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold'
+                                : 'bg-white/[0.03] text-slate-500 cursor-not-allowed'
                         }`}
                       >
                         {isEquipped
                           ? 'Equipped'
                           : isOwned
                             ? 'Equip Skin'
-                            : `Unlock · 🪙 ${item.price}`}
+                            : `Unlock · ${item.price} Coins`}
                       </button>
                     </div>
                   );
@@ -431,7 +478,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             )}
 
             {tab === 'weapon' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {WEAPON_SKINS.map((item) => {
                   const isOwned = state.ownedWeaponSkins.includes(item.id);
                   const isEquipped = state.equippedWeaponSkin === item.id;
@@ -441,20 +488,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                      className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
                         isEquipped
-                          ? 'border-sky-400 bg-sky-950/25'
-                          : 'border-white/10 bg-[#0d1410] hover:border-white/25'
+                          ? 'border-sky-400/75 bg-sky-950/25'
+                          : 'border-white/10 bg-[#101714] hover:border-white/25'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="text-sm font-bold text-white truncate">{item.name}</div>
-                          <div className="text-[11px] font-mono-num flex items-center gap-1.5">
+                          <div className="text-xs font-mono-num flex items-center gap-1.5">
                             <span className={rarity.color}>{rarity.label}</span>
                             <span className="text-slate-600">·</span>
                             <span className="text-amber-300 font-semibold">
-                              {isOwned ? 'Owned' : `🪙 ${item.price}`}
+                              {isOwned ? 'Owned' : `${item.price} Coins`}
                             </span>
                           </div>
                         </div>
@@ -474,7 +521,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </svg>
                       </div>
 
-                      <div className="text-xs font-medium text-sky-300/95 font-mono-num">
+                      <div className="text-xs font-medium text-sky-300 font-mono-num">
                         {item.perkLabel}
                       </div>
 
@@ -486,21 +533,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           const ok = shopStore.selectWeaponSkin(item.id);
                           if (ok && !isOwned) setToast(`Unlocked & Equipped: ${item.name}`);
                         }}
-                        className={`min-h-[42px] w-full rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        className={`min-h-[42px] w-full rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                           isEquipped
-                            ? 'bg-sky-950 border border-sky-400 text-sky-200'
+                            ? 'bg-sky-500/15 border border-sky-400/60 text-sky-200'
                             : isOwned
-                              ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                              ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white'
                               : canAfford
-                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                                : 'bg-slate-900 text-slate-600 cursor-not-allowed'
+                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold'
+                                : 'bg-white/[0.03] text-slate-500 cursor-not-allowed'
                         }`}
                       >
                         {isEquipped
                           ? 'Equipped'
                           : isOwned
                             ? 'Equip Finish'
-                            : `Unlock · 🪙 ${item.price}`}
+                            : `Unlock · ${item.price} Coins`}
                       </button>
                     </div>
                   );
@@ -509,7 +556,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             )}
 
             {tab === 'upgrades' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {ARMORY_UPGRADES.map((spec) => {
                   const rank = state.upgrades[spec.id] ?? 0;
                   const maxed = rank >= spec.maxRank;
@@ -519,12 +566,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   return (
                     <div
                       key={spec.id}
-                      className="rounded-xl border border-white/10 bg-[#0d1410] p-3.5 flex flex-col justify-between gap-2.5"
+                      className="rounded-xl border border-white/10 bg-[#101714] p-4 flex flex-col justify-between gap-3"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-bold text-white">{spec.name}</span>
-                          <span className="font-mono-num text-xs font-bold text-emerald-300">
+                          <span className="font-mono-num text-xs font-semibold text-emerald-300">
                             Rank {rank}/{spec.maxRank}
                           </span>
                         </div>
@@ -538,13 +585,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           <div
                             key={idx}
                             className={`h-1.5 flex-1 rounded-sm ${
-                              idx < rank ? 'bg-emerald-400' : 'bg-slate-800'
+                              idx < rank ? 'bg-emerald-400' : 'bg-white/10'
                             }`}
                           />
                         ))}
                       </div>
 
-                      <div className="text-[11px] font-mono-num text-amber-200">
+                      <div className="text-xs font-mono-num text-amber-200">
                         {spec.perRankLabel}
                       </div>
 
@@ -558,15 +605,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             setToast(`Upgraded ${spec.name} to Rank ${rank + 1}`);
                           }
                         }}
-                        className={`min-h-[42px] w-full rounded-lg text-xs font-bold transition-colors cursor-pointer font-mono-num ${
+                        className={`min-h-[42px] w-full rounded-lg text-xs font-semibold transition-colors cursor-pointer font-mono-num ${
                           maxed
-                            ? 'bg-emerald-950/70 border border-emerald-500/40 text-emerald-300'
+                            ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-300'
                             : canAfford
-                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                              : 'bg-slate-900 text-slate-600 cursor-not-allowed'
+                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold'
+                              : 'bg-white/[0.03] text-slate-500 cursor-not-allowed'
                         }`}
                       >
-                        {maxed ? 'Maxed Out' : `Upgrade · 🪙 ${cost}`}
+                        {maxed ? 'Maxed Out' : `Upgrade · ${cost} Coins`}
                       </button>
                     </div>
                   );
@@ -577,18 +624,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             {tab === 'drops' && (
               <div className="space-y-3">
                 {!inMatch && (
-                  <div className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-4 py-3 text-xs text-amber-200">
-                    Field Drops can be called anytime during a live Solo or Multiplayer match by opening the Shop mid-fight.
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
+                    Field Drops can be called anytime during a live Solo or Multiplayer match by opening Armory mid-fight.
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {FIELD_DROPS.map((drop) => {
                     const canBuy = inMatch && state.coins >= drop.price;
                     return (
                       <div
                         key={drop.id}
-                        className="rounded-xl border border-white/10 bg-[#0d1410] p-3.5 flex flex-col justify-between gap-2.5"
+                        className="rounded-xl border border-white/10 bg-[#101714] p-4 flex flex-col justify-between gap-3"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -598,8 +645,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             >
                               {drop.name}
                             </span>
-                            <span className="font-mono-num text-xs font-bold text-amber-300">
-                              🪙 {drop.price}
+                            <span className="font-mono-num text-xs font-semibold text-amber-300">
+                              {drop.price} Coins
                             </span>
                           </div>
                           <p className="text-xs text-slate-400 mt-1 leading-relaxed">
@@ -611,16 +658,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           type="button"
                           disabled={!canBuy}
                           onClick={() => handleFieldDrop(drop.id, drop.price, drop.name)}
-                          className={`min-h-[42px] w-full rounded-lg text-xs font-bold transition-colors cursor-pointer font-mono-num ${
+                          className={`min-h-[42px] w-full rounded-lg text-xs font-semibold transition-colors cursor-pointer font-mono-num ${
                             canBuy
-                              ? 'bg-emerald-500 hover:bg-emerald-400 text-[#04130c]'
-                              : 'bg-slate-900 text-slate-600 cursor-not-allowed'
+                              ? 'bg-emerald-500 hover:bg-emerald-400 text-[#04130c] font-bold'
+                              : 'bg-white/[0.03] text-slate-500 cursor-not-allowed'
                           }`}
                         >
                           {!inMatch
                             ? 'Available In Match'
                             : state.coins >= drop.price
-                              ? `Deploy Drop · 🪙 ${drop.price}`
+                              ? `Deploy Drop · ${drop.price} Coins`
                               : `Need ${drop.price} Coins`}
                         </button>
                       </div>
